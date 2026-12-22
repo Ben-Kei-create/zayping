@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 struct GamePlayView: View {
@@ -21,22 +20,19 @@ struct GamePlayView: View {
 
             Spacer().frame(height: 20)
 
-            characterGrid
-                .padding(.horizontal, 30)
+            if let trivia = game.currentTrivia {
+                TypingPrompt(segments: trivia.segments, typer: game.typer, isMissing: game.isMissing)
+                    .padding(.horizontal, 30)
+            }
 
-            Spacer().frame(height: 20)
+            Spacer().frame(height: 24)
 
             StreakIndicator(
                 streak: game.streak,
                 message: game.comboMessage,
                 isVisible: game.showStreakEffect
             )
-            .frame(height: 60)
-
-            Spacer().frame(height: 10)
-
-            inputField
-                .padding(.horizontal, 100)
+            .frame(height: 80)
 
             Spacer()
 
@@ -66,6 +62,20 @@ struct GamePlayView: View {
                     .font(.system(size: 20, weight: .bold, design: .monospaced))
                     .foregroundColor(Color.theme.neonYellow)
             }
+
+            Button {
+                game.pause()
+            } label: {
+                Label("Esc", systemImage: "pause.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(Color.theme.textSecondary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(Capsule().fill(Color.theme.cardBackground))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("一時停止")
+            .padding(.leading, 12)
         }
     }
 
@@ -92,35 +102,10 @@ struct GamePlayView: View {
         }
     }
 
-    private var characterGrid: some View {
-        FlowLayout(spacing: 6) {
-            ForEach(game.characters) { charState in
-                CharacterCell(state: charState)
-            }
-        }
-        .frame(maxWidth: 700)
-    }
-
-    private var inputField: some View {
-        CommittedTextField(placeholder: "ひらがなで入力して Enter で確定") { text in
-            game.submitCommittedText(text)
-        }
-        .frame(height: 24)
-        .padding(14)
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(Color.theme.cardBackground)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12)
-                        .stroke(Color.theme.neonBlue.opacity(0.3), lineWidth: 1)
-                )
-        )
-    }
-
     private var statsBar: some View {
         HStack(spacing: 30) {
-            StatItem(icon: "checkmark.circle.fill", label: "正解",
-                     value: "\(game.currentIndex)/\(game.characters.count)",
+            StatItem(icon: "checkmark.circle.fill", label: "進み",
+                     value: "\(game.typer.completedKana)/\(game.typer.kanaCount)",
                      color: Color.theme.correct)
 
             StatItem(icon: "flame.fill", label: "コンボ",
@@ -194,63 +179,5 @@ struct FlowLayout: Layout {
         }
 
         return (CGSize(width: maxX, height: y + rowHeight), positions)
-    }
-}
-
-/// 日本語入力の変換中は通知せず、確定した文字列だけを渡す入力欄。渡した後は空に戻す。
-struct CommittedTextField: NSViewRepresentable {
-    let placeholder: String
-    let onCommit: (String) -> Void
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(onCommit: onCommit)
-    }
-
-    func makeNSView(context: Context) -> NSTextField {
-        let field = AutoFocusTextField()
-        field.delegate = context.coordinator
-        field.placeholderString = placeholder
-        field.isBordered = false
-        field.drawsBackground = false
-        field.focusRingType = .none
-        field.font = .systemFont(ofSize: 18)
-        field.textColor = .white
-        field.usesSingleLineMode = true
-        field.cell?.isScrollable = true
-        return field
-    }
-
-    func updateNSView(_ field: NSTextField, context: Context) {
-        context.coordinator.onCommit = onCommit
-    }
-
-    final class Coordinator: NSObject, NSTextFieldDelegate {
-        var onCommit: (String) -> Void
-
-        init(onCommit: @escaping (String) -> Void) {
-            self.onCommit = onCommit
-        }
-
-        func controlTextDidChange(_ notification: Notification) {
-            guard let field = notification.object as? NSTextField,
-                  let editor = field.currentEditor() as? NSTextView,
-                  !editor.hasMarkedText() else { return }
-
-            let text = editor.string
-            guard !text.isEmpty else { return }
-            editor.string = ""
-            onCommit(text)
-        }
-    }
-
-    /// 表示されたらすぐ入力できるよう、自分でフォーカスを取る。
-    private final class AutoFocusTextField: NSTextField {
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            DispatchQueue.main.async { [weak self] in
-                guard let self = self else { return }
-                self.window?.makeFirstResponder(self)
-            }
-        }
     }
 }

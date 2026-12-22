@@ -97,14 +97,14 @@ struct GameOverView: View {
 
     private var totalScoreSection: some View {
         VStack(spacing: 4) {
-            Text("\(game.totalScore)")
+            Text("\(game.score)")
                 .font(.system(size: 48, weight: .black, design: .monospaced))
                 .foregroundColor(Color.theme.neonYellow)
             Text("トータルスコア")
                 .font(.system(size: 14))
                 .foregroundColor(Color.theme.textSecondary)
 
-            if game.totalScore >= game.highScore && game.totalScore > 0 {
+            if game.isNewHighScore {
                 Text("NEW HIGH SCORE!")
                     .font(.system(size: 14, weight: .bold))
                     .foregroundColor(Color.theme.neonPink)
@@ -115,11 +115,14 @@ struct GameOverView: View {
 
     private var statsGrid: some View {
         HStack(spacing: 30) {
-            FinalStat(icon: "target", title: "平均正解率",
+            FinalStat(icon: "target", title: "正確さ",
                       value: String(format: "%.1f%%", game.totalAccuracy),
                       color: Color.theme.correct)
-            FinalStat(icon: "clock.fill", title: "平均タイム",
-                      value: String(format: "%.1fs", game.averageTime),
+            FinalStat(icon: "checkmark.circle.fill", title: "打ち切った問題",
+                      value: "\(game.completedRounds)/\(game.totalRounds)",
+                      color: Color.theme.neonGreen)
+            FinalStat(icon: "speedometer", title: "打鍵/分",
+                      value: String(format: "%.0f", game.keysPerMinute),
                       color: Color.theme.neonBlue)
             FinalStat(icon: "flame.fill", title: "ベストコンボ",
                       value: "\(game.bestStreak)",
@@ -162,7 +165,7 @@ struct GameOverView: View {
                     Text("\(result.score)pt")
                         .font(.system(size: 13, weight: .bold, design: .monospaced))
                         .foregroundColor(Color.theme.neonYellow)
-                        .frame(width: 60, alignment: .trailing)
+                        .frame(width: 70, alignment: .trailing)
                 }
                 .padding(.horizontal, 20)
                 .padding(.vertical, 8)
@@ -182,7 +185,7 @@ struct GameOverView: View {
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "house.fill")
-                    Text("メニューに戻る")
+                    Text("メニューに戻る(Esc)")
                 }
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundColor(Color.theme.textSecondary)
@@ -204,7 +207,7 @@ struct GameOverView: View {
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "arrow.counterclockwise")
-                    Text("もう一回！")
+                    Text("もう一回！(Enter)")
                 }
                 .font(.system(size: 16, weight: .bold))
                 .foregroundColor(.white)

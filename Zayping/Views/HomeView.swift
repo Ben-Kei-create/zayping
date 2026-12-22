@@ -2,7 +2,6 @@ import SwiftUI
 
 struct HomeView: View {
     @EnvironmentObject var game: GameManager
-    @State private var selectedDifficulty: Difficulty = .normal
     @State private var titleScale: CGFloat = 0.8
     @State private var titleOpacity: Double = 0
     @State private var buttonsOffset: CGFloat = 30
@@ -21,6 +20,13 @@ struct HomeView: View {
             Spacer().frame(height: 30)
 
             startButton
+
+            Spacer().frame(height: 14)
+
+            Text("← → で難易度、Enter でスタート。ローマ字でそのまま打てます")
+                .font(.system(size: 12))
+                .foregroundColor(Color.theme.textSecondary)
+                .opacity(buttonsOpacity)
 
             Spacer().frame(height: 20)
 
@@ -80,10 +86,10 @@ struct HomeView: View {
                 ForEach(Difficulty.allCases, id: \.rawValue) { diff in
                     DifficultyButton(
                         difficulty: diff,
-                        isSelected: selectedDifficulty == diff
+                        isSelected: game.difficulty == diff
                     ) {
                         withAnimation(.spring(response: 0.3)) {
-                            selectedDifficulty = diff
+                            game.difficulty = diff
                         }
                     }
                 }
@@ -95,7 +101,7 @@ struct HomeView: View {
 
     private var startButton: some View {
         Button {
-            game.startGame(difficulty: selectedDifficulty)
+            game.startGame(difficulty: game.difficulty)
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: "keyboard.fill")

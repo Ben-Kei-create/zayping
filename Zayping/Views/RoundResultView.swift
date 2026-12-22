@@ -10,7 +10,7 @@ struct RoundResultView: View {
 
             if let result = game.roundResults.last {
                 VStack(spacing: 20) {
-                    Text("Round \(game.currentRound) 完了！")
+                    Text(result.isCompleted ? "Round \(game.currentRound) 完了！" : "時間切れ！")
                         .font(.system(size: 28, weight: .bold, design: .rounded))
                         .foregroundColor(Color.theme.textPrimary)
 
@@ -26,7 +26,7 @@ struct RoundResultView: View {
                             .font(.system(size: 14))
                             .foregroundColor(Color.theme.textSecondary)
                             .multilineTextAlignment(.center)
-                            .lineLimit(3)
+                            .fixedSize(horizontal: false, vertical: true)
                             .padding(.horizontal, 40)
                     }
                     .padding(20)
@@ -57,7 +57,7 @@ struct RoundResultView: View {
                 game.proceedAfterResult()
             } label: {
                 HStack(spacing: 8) {
-                    Text(game.currentRound >= game.totalRounds ? "結果を見る" : "次のラウンドへ")
+                    Text(game.currentRound >= game.totalRounds ? "結果を見る(Enter)" : "次のラウンドへ(Enter)")
                         .font(.system(size: 18, weight: .bold, design: .rounded))
                     Image(systemName: "arrow.right")
                 }
