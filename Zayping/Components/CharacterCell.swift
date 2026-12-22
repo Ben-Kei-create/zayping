@@ -7,9 +7,9 @@ struct CharacterCell: View {
 
     var body: some View {
         Text(String(state.character))
-            .font(.system(size: 28, weight: .bold, design: .rounded))
+            .font(.system(size: 20, weight: .bold, design: .monospaced))
             .foregroundColor(foregroundColor)
-            .frame(width: 44, height: 52)
+            .frame(width: 26, height: 36)
             .background(
                 RoundedRectangle(cornerRadius: 8)
                     .fill(backgroundColor)

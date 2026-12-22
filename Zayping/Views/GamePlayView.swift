@@ -2,7 +2,6 @@ import SwiftUI
 
 struct GamePlayView: View {
     @EnvironmentObject var game: GameManager
-    @FocusState private var isInputFocused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -12,17 +11,43 @@ struct GamePlayView: View {
 
             Spacer().frame(height: 16)
 
-            TimerBar(timeRemaining: game.timeRemaining, totalTime: game.difficulty.timeLimit)
-                .padding(.horizontal, 30)
+            HStack {
+                ProgressView(value: Double(game.completedQuestions), total: Double(game.totalQuestions))
+                    .tint(Color.theme.neonBlue)
+                Text("完了 \(game.completedQuestions)/10")
+                    .font(.caption.monospacedDigit()).foregroundColor(Color.theme.textSecondary)
+            }
+            .padding(.horizontal, 30)
+            if !game.isPracticeSession {
+                TimerBar(timeRemaining: game.timeRemaining, totalTime: game.difficulty.timeLimit)
+                    .padding(.horizontal, 30).padding(.top, 10)
+            }
 
-            Spacer().frame(height: 30)
+            Spacer().frame(height: 18)
 
             categoryBadge
 
+            if let trivia = game.currentTrivia {
+                Text(trivia.displayText)
+                    .font(.system(size: 19, weight: .semibold))
+                    .foregroundColor(Color.theme.textPrimary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 30)
+                    .padding(.top, 12)
+            }
+
             Spacer().frame(height: 20)
 
-            characterGrid
-                .padding(.horizontal, 30)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    characterGrid.frame(maxWidth: .infinity)
+                }
+                .onChange(of: game.currentIndex) { _, index in
+                    proxy.scrollTo(index, anchor: .center)
+                }
+            }
+            .frame(minHeight: 80, maxHeight: 165)
+            .padding(.horizontal, 30)
 
             Spacer().frame(height: 20)
 
@@ -31,23 +56,23 @@ struct GamePlayView: View {
                 message: game.comboMessage,
                 isVisible: game.showStreakEffect
             )
-            .frame(height: 60)
+            .frame(height: 28)
 
             Spacer().frame(height: 10)
 
             inputField
                 .padding(.horizontal, 100)
 
-            Spacer()
+            if game.keyboardVisible {
+                keyboardGuide.padding(.top, 14)
+            }
+            Spacer(minLength: 12)
 
             statsBar
                 .padding(.horizontal, 30)
                 .padding(.bottom, 20)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onAppear {
-            isInputFocused = true
-        }
     }
 
     private var topBar: some View {
@@ -55,12 +80,22 @@ struct GamePlayView: View {
             HStack(spacing: 6) {
                 Image(systemName: "number")
                     .foregroundColor(Color.theme.neonBlue)
-                Text("Round \(game.currentRound)/\(game.totalRounds)")
+                Text("第\(game.currentQuestion)問 / 10問")
                     .font(.system(size: 16, weight: .semibold, design: .rounded))
                     .foregroundColor(Color.theme.textPrimary)
             }
 
             Spacer()
+            Text(String(format: "経過 %.1f秒", game.elapsed))
+                .font(.caption.monospacedDigit()).foregroundColor(Color.theme.textSecondary)
+            Button { game.soundEnabled.toggle() } label: {
+                Image(systemName: game.soundEnabled ? "speaker.wave.2.fill" : "speaker.slash.fill")
+            }
+            .help("効果音の切替").accessibilityLabel("効果音の切替")
+            Button { game.pause() } label: {
+                Label("一時停止", systemImage: "pause.fill")
+            }
+            .help("Escで一時停止")
 
             HStack(spacing: 6) {
                 Image(systemName: "star.fill")
@@ -96,22 +131,20 @@ struct GamePlayView: View {
     }
 
     private var characterGrid: some View {
-        FlowLayout(spacing: 6) {
-            ForEach(game.characters) { charState in
+        FlowLayout(spacing: 4) {
+            ForEach(Array(game.characters.enumerated()), id: \.offset) { index, charState in
                 CharacterCell(state: charState)
+                    .id(index)
             }
         }
         .frame(maxWidth: 700)
     }
 
     private var inputField: some View {
-        TextField("ここにタイピング...", text: Binding(
-            get: { game.inputText },
-            set: { game.processInput($0) }
-        ))
-        .textFieldStyle(.plain)
-        .font(.system(size: 18, design: .rounded))
+        Text(game.inputText.isEmpty ? "ローマ字でタイピング（日本語入力の切替は不要）" : String(game.inputText.suffix(50)))
+        .font(.system(size: 16, design: .monospaced))
         .foregroundColor(Color.theme.textPrimary)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
         .background(
             RoundedRectangle(cornerRadius: 12)
@@ -121,24 +154,39 @@ struct GamePlayView: View {
                         .stroke(Color.theme.neonBlue.opacity(0.3), lineWidth: 1)
                 )
         )
-        .focused($isInputFocused)
+        .overlay(RomajiKeyboardInput(isEnabled: game.phase == .playing,
+            onKey: game.processKey, onPause: game.togglePause))
+    }
+
+    private var keyboardGuide: some View {
+        VStack(spacing: 4) {
+            ForEach(["qwertyuiop-", "asdfghjkl'", "zxcvbnm"], id: \.self) { row in
+                HStack(spacing: 4) {
+                    ForEach(Array(row), id: \.self) { key in
+                        Text(String(key).uppercased())
+                            .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                            .frame(width: 28, height: 25)
+                            .background(game.expectedKey == String(key) ? Color.theme.neonBlue : Color.theme.cardBackground)
+                            .foregroundColor(game.expectedKey == String(key) ? .white : Color.theme.textSecondary)
+                            .clipShape(RoundedRectangle(cornerRadius: 4))
+                    }
+                }
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("次のキー：\(game.expectedKey)")
     }
 
     private var statsBar: some View {
-        HStack(spacing: 30) {
-            StatItem(icon: "checkmark.circle.fill", label: "正解",
-                     value: "\(game.currentIndex)/\(game.characters.count)",
-                     color: Color.theme.correct)
-
-            StatItem(icon: "flame.fill", label: "コンボ",
-                     value: "\(game.streak)",
-                     color: .orange)
-
-            StatItem(icon: "trophy.fill", label: "最高コンボ",
-                     value: "\(game.bestStreak)",
-                     color: Color.theme.neonYellow)
+        HStack(spacing: 28) {
+            StatItem(icon: "speedometer", label: "WPM", value: String(format: "%.1f", game.wpm), color: Color.theme.neonBlue)
+            StatItem(icon: "target", label: "正確率", value: String(format: "%.1f%%", game.totalAccuracy), color: Color.theme.correct)
+            StatItem(icon: "xmark.circle", label: "ミス", value: "\(game.mistakes)", color: Color.theme.incorrect)
+            StatItem(icon: "flame.fill", label: "コンボ", value: "\(game.streak)", color: .orange)
+            StatItem(icon: "trophy.fill", label: "最高コンボ", value: "\(game.bestStreak)", color: Color.theme.neonYellow)
         }
     }
+
 }
 
 struct StatItem: View {

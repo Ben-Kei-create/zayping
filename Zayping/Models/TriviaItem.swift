@@ -33,19 +33,13 @@ enum Difficulty: String, CaseIterable, Codable {
 
     var timeLimit: TimeInterval {
         switch self {
-        case .easy: return 60
-        case .normal: return 40
-        case .hard: return 25
+        case .easy: return 300
+        case .normal: return 180
+        case .hard: return 120
         }
     }
 
-    var roundCount: Int {
-        switch self {
-        case .easy: return 5
-        case .normal: return 8
-        case .hard: return 10
-        }
-    }
+
 }
 
 struct TriviaItem: Identifiable {
@@ -54,6 +48,9 @@ struct TriviaItem: Identifiable {
     let displayText: String
     let explanation: String
     let difficulty: Difficulty
+    /// Explicit readings avoid guessing the pronunciation of kanji in an exercise.
+    var reading: String { pronunciation ?? displayText }
+    var pronunciation: String? = nil
 }
 
 enum CharacterStatus {
@@ -69,7 +66,7 @@ struct CharacterState: Identifiable {
     var status: CharacterStatus = .pending
 }
 
-struct RoundResult: Identifiable {
+struct QuestionResult: Identifiable {
     let id = UUID()
     let trivia: TriviaItem
     let correctCount: Int
@@ -81,20 +78,18 @@ struct RoundResult: Identifiable {
         totalCount == 0 ? 0 : Double(correctCount) / Double(totalCount) * 100
     }
 
-    var score: Int {
-        let baseScore = correctCount * 10
-        let speedBonus = Int(max(0, trivia.difficulty.timeLimit - timeTaken) * 5)
-        let accuracyBonus = accuracy > 80 ? Int(accuracy * 2) : 0
-        let streakBonus = (maxStreak / 5) * 15
-        return baseScore + speedBonus + accuracyBonus + streakBonus
-    }
+    let score: Int
+    let completed: Bool
+    var mistakes: Int { totalCount - correctCount }
+    var wpm: Double { timeTaken > 0 ? Double(correctCount) / 5 / timeTaken * 60 : 0 }
+
 }
 
 enum GamePhase: Equatable {
     case menu
     case countdown(Int)
     case playing
-    case roundResult
+    case paused
     case gameOver
 }
 
@@ -115,10 +110,10 @@ enum Rank: String {
         }
     }
 
-    static func from(accuracy: Double, avgTime: Double) -> Rank {
-        if accuracy >= 95 && avgTime < 15 { return .s }
-        if accuracy >= 85 && avgTime < 25 { return .a }
-        if accuracy >= 70 && avgTime < 35 { return .b }
+    static func from(accuracy: Double, wpm: Double) -> Rank {
+        if accuracy >= 95 && wpm >= 60 { return .s }
+        if accuracy >= 85 && wpm >= 40 { return .a }
+        if accuracy >= 70 && wpm >= 25 { return .b }
         if accuracy >= 50 { return .c }
         return .d
     }

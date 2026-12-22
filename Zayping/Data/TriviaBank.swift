@@ -4,11 +4,11 @@ struct TriviaBank {
     static let items: [TriviaItem] = [
         // 動物 - Animals
         TriviaItem(category: .animals, displayText: "タコのこころは三つある",
-                   explanation: "タコは全身に血液を送るため、メインの心臓1つとエラ心臓2つの合計3つの心臓を持っています。", difficulty: .easy),
+                   explanation: "タコは全身に血液を送るため、メインの心臓1つとエラ心臓2つの合計3つの心臓を持っています。", difficulty: .easy, pronunciation: "たこのこころはみっつある"),
         TriviaItem(category: .animals, displayText: "カタツムリのはは約二万本",
-                   explanation: "カタツムリの歯舌（しぜつ）には約2万本もの微小な歯が並んでいます。", difficulty: .easy),
+                   explanation: "カタツムリの歯舌（しぜつ）には約2万本もの微小な歯が並んでいます。", difficulty: .easy, pronunciation: "かたつむりのははやくにまんぼん"),
         TriviaItem(category: .animals, displayText: "キリンのすいみんは一日二十分",
-                   explanation: "キリンは外敵から身を守るため、1日にわずか約20分しか眠りません。", difficulty: .easy),
+                   explanation: "キリンは外敵から身を守るため、1日にわずか約20分しか眠りません。", difficulty: .easy, pronunciation: "きりんのすいみんはいちにちにじゅっぷん"),
         TriviaItem(category: .animals, displayText: "イルカはかたほうのめをあけてねる",
                    explanation: "イルカは脳の半分ずつ交互に眠る「半球睡眠」を行い、片目を開けたまま泳ぎ続けます。", difficulty: .normal),
         TriviaItem(category: .animals, displayText: "ラッコはねるときてをつないでねる",
