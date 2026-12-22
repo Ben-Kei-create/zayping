@@ -14,7 +14,6 @@ class GameManager: ObservableObject {
     @Published var streak: Int = 0
     @Published var bestStreak: Int = 0
     @Published var roundResults: [RoundResult] = []
-    @Published var inputText: String = ""
     @Published var shakeWrong: Bool = false
     @Published var showStreakEffect: Bool = false
     @Published var comboMessage: String = ""
@@ -54,7 +53,6 @@ class GameManager: ObservableObject {
         streak = 0
         roundCorrectCount = 0
         roundTotalTyped = 0
-        inputText = ""
 
         if !characters.isEmpty {
             characters[0].status = .current
@@ -99,55 +97,59 @@ class GameManager: ObservableObject {
             }
     }
 
-    func processInput(_ newText: String) {
-        guard phase == .playing else { return }
-        guard newText.count > inputText.count else {
-            inputText = newText
-            return
+    /// IMEで確定した文字列を受け取って判定する。変換中の文字は渡さないこと。
+    func submitCommittedText(_ text: String) {
+        guard phase == .playing, currentIndex < characters.count else { return }
+
+        let expected = characters.map(\.character)[currentIndex...]
+        let outcome = TypingJudge.judge(committed: text, expected: expected)
+
+        for _ in 0..<outcome.matched {
+            acceptCurrentCharacter()
         }
 
-        let newChar = newText.last!
-        guard currentIndex < characters.count else { return }
+        if currentIndex >= characters.count {
+            finishRound()
+        } else if outcome.missed {
+            rejectCurrentCharacter()
+        }
+    }
 
-        let expected = characters[currentIndex].character
+    private func acceptCurrentCharacter() {
+        characters[currentIndex].status = .correct
         roundTotalTyped += 1
+        roundCorrectCount += 1
+        streak += 1
+        bestStreak = max(bestStreak, streak)
 
-        if newChar == expected {
-            characters[currentIndex].status = .correct
-            roundCorrectCount += 1
-            streak += 1
-            bestStreak = max(bestStreak, streak)
-
-            if streak > 0 && streak % 5 == 0 {
-                triggerStreakEffect()
-            }
-
-            let basePoints = 10
-            let streakMultiplier = 1.0 + Double(streak) / 20.0
-            score += Int(Double(basePoints) * streakMultiplier)
-
-            currentIndex += 1
-            if currentIndex < characters.count {
-                characters[currentIndex].status = .current
-            } else {
-                finishRound()
-                return
-            }
-        } else {
-            characters[currentIndex].status = .incorrect
-            streak = 0
-            shakeWrong = true
-
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
-                guard let self = self else { return }
-                self.shakeWrong = false
-                if self.currentIndex < self.characters.count {
-                    self.characters[self.currentIndex].status = .current
-                }
-            }
+        if streak % 5 == 0 {
+            triggerStreakEffect()
         }
 
-        inputText = newText
+        let basePoints = 10
+        let streakMultiplier = 1.0 + Double(streak) / 20.0
+        score += Int(Double(basePoints) * streakMultiplier)
+
+        currentIndex += 1
+        if currentIndex < characters.count {
+            characters[currentIndex].status = .current
+        }
+    }
+
+    private func rejectCurrentCharacter() {
+        characters[currentIndex].status = .incorrect
+        roundTotalTyped += 1
+        streak = 0
+        shakeWrong = true
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+            guard let self = self else { return }
+            self.shakeWrong = false
+            if self.currentIndex < self.characters.count,
+               self.characters[self.currentIndex].status == .incorrect {
+                self.characters[self.currentIndex].status = .current
+            }
+        }
     }
 
     private func triggerStreakEffect() {

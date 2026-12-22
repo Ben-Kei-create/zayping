@@ -123,3 +123,38 @@ enum Rank: String {
         return .d
     }
 }
+
+/// 確定済みの入力を、問題文と先頭から1文字ずつ照合する。
+enum TypingJudge {
+    struct Outcome: Equatable {
+        /// 先頭から連続で一致した文字数
+        let matched: Int
+        /// 一致しない文字に当たったか(以降の文字は判定しない)
+        let missed: Bool
+    }
+
+    static func judge(committed: String, expected: ArraySlice<Character>) -> Outcome {
+        var matched = 0
+        var remaining = expected
+        for typed in committed where !typed.isWhitespace {
+            guard let target = remaining.first else { break }
+            guard fold(typed) == fold(target) else {
+                return Outcome(matched: matched, missed: true)
+            }
+            matched += 1
+            remaining = remaining.dropFirst()
+        }
+        return Outcome(matched: matched, missed: false)
+    }
+
+    /// ひらがなとカタカナを同じ文字として扱う(「たこ」で「タコ」に一致させる)。
+    private static func fold(_ character: Character) -> Character {
+        let scalars = character.unicodeScalars
+        guard scalars.count == 1, let scalar = scalars.first,
+              (0x3041...0x3096).contains(scalar.value),
+              let katakana = Unicode.Scalar(scalar.value + 0x60) else {
+            return character
+        }
+        return Character(katakana)
+    }
+}

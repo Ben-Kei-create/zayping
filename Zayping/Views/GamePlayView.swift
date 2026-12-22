@@ -1,8 +1,8 @@
+import AppKit
 import SwiftUI
 
 struct GamePlayView: View {
     @EnvironmentObject var game: GameManager
-    @FocusState private var isInputFocused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -45,9 +45,6 @@ struct GamePlayView: View {
                 .padding(.bottom, 20)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onAppear {
-            isInputFocused = true
-        }
     }
 
     private var topBar: some View {
@@ -105,13 +102,10 @@ struct GamePlayView: View {
     }
 
     private var inputField: some View {
-        TextField("ここにタイピング...", text: Binding(
-            get: { game.inputText },
-            set: { game.processInput($0) }
-        ))
-        .textFieldStyle(.plain)
-        .font(.system(size: 18, design: .rounded))
-        .foregroundColor(Color.theme.textPrimary)
+        CommittedTextField(placeholder: "ひらがなで入力して Enter で確定") { text in
+            game.submitCommittedText(text)
+        }
+        .frame(height: 24)
         .padding(14)
         .background(
             RoundedRectangle(cornerRadius: 12)
@@ -121,7 +115,6 @@ struct GamePlayView: View {
                         .stroke(Color.theme.neonBlue.opacity(0.3), lineWidth: 1)
                 )
         )
-        .focused($isInputFocused)
     }
 
     private var statsBar: some View {
@@ -201,5 +194,63 @@ struct FlowLayout: Layout {
         }
 
         return (CGSize(width: maxX, height: y + rowHeight), positions)
+    }
+}
+
+/// 日本語入力の変換中は通知せず、確定した文字列だけを渡す入力欄。渡した後は空に戻す。
+struct CommittedTextField: NSViewRepresentable {
+    let placeholder: String
+    let onCommit: (String) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onCommit: onCommit)
+    }
+
+    func makeNSView(context: Context) -> NSTextField {
+        let field = AutoFocusTextField()
+        field.delegate = context.coordinator
+        field.placeholderString = placeholder
+        field.isBordered = false
+        field.drawsBackground = false
+        field.focusRingType = .none
+        field.font = .systemFont(ofSize: 18)
+        field.textColor = .white
+        field.usesSingleLineMode = true
+        field.cell?.isScrollable = true
+        return field
+    }
+
+    func updateNSView(_ field: NSTextField, context: Context) {
+        context.coordinator.onCommit = onCommit
+    }
+
+    final class Coordinator: NSObject, NSTextFieldDelegate {
+        var onCommit: (String) -> Void
+
+        init(onCommit: @escaping (String) -> Void) {
+            self.onCommit = onCommit
+        }
+
+        func controlTextDidChange(_ notification: Notification) {
+            guard let field = notification.object as? NSTextField,
+                  let editor = field.currentEditor() as? NSTextView,
+                  !editor.hasMarkedText() else { return }
+
+            let text = editor.string
+            guard !text.isEmpty else { return }
+            editor.string = ""
+            onCommit(text)
+        }
+    }
+
+    /// 表示されたらすぐ入力できるよう、自分でフォーカスを取る。
+    private final class AutoFocusTextField: NSTextField {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self else { return }
+                self.window?.makeFirstResponder(self)
+            }
+        }
     }
 }
