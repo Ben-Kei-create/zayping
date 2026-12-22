@@ -190,6 +190,72 @@ for _ in 0..<10 {
 }
 expect(focused.phase == .gameOver && focused.completedQuestions == 10, "Focused practice did not complete")
 
+// Collection: cards are kept, reviews spread out, and new cards come first.
+let zukanSuite = suite + ".collection"
+let zukanStore = UserDefaults(suiteName: zukanSuite)!
+defer { zukanStore.removePersistentDomain(forName: zukanSuite) }
+let day: TimeInterval = 24 * 60 * 60
+func zukanGame() -> GameManager { GameManager(defaults: zukanStore, now: { testNow }, playsSound: false) }
+func finishSession(_ game: GameManager) {
+    game.beginTyping()
+    while game.phase == .playing { game.processKey(game.expectedKey.first!) }
+    expect(game.phase == .gameOver, "Collection session did not finish")
+}
+expect(Set(TriviaBank.items.map(\.id)).count == TriviaBank.items.count, "Card ids must be unique")
+expect(TriviaBank.items.allSatisfy { URL(string: $0.source.url)?.scheme == "https" && !$0.source.name.isEmpty }, "Card without a source")
+
+let zukan = zukanGame()
+expect(zukan.collection.count() == 0 && zukan.dueCount == 0, "Collection should start empty")
+zukan.startReview()
+expect(zukan.phase == .menu, "Review started with nothing due")
+zukan.practiceMode = true
+zukan.startGame(difficulty: .normal)
+expect(zukan.isNewCard, "First card should be new")
+finishSession(zukan)
+expect(zukan.newCards.count == 10 && zukan.collection.count() == 10, "Finished questions were not collected")
+let firstCards = Set(zukan.newCards.map(\.id))
+zukan.startGame(difficulty: .normal)
+finishSession(zukan)
+expect(zukan.newCards.count == 10 && firstCards.isDisjoint(with: zukan.newCards.map(\.id)), "Uncollected cards were not preferred")
+zukan.retrySameQuestions()
+finishSession(zukan)
+expect(zukan.newCards.isEmpty && zukan.collection.count() == 20, "Retry collected a card twice")
+
+let rated = TriviaBank.items.first { firstCards.contains($0.id) }!
+zukan.rate(rated, 3)
+zukan.toggleFavorite(rated)
+zukan.openCollection(.favorites)
+expect(zukan.phase == .collection && zukan.filteredCards.map(\.id) == [rated.id], "Favorites filter failed")
+zukan.returnToMenu()
+let reopened = zukanGame()
+expect(reopened.collection.count() == 20 && reopened.collection.records[rated.id]?.rating == 3
+    && reopened.collection.records[rated.id]?.isFavorite == true, "Collection was not persisted")
+let locked = TriviaBank.items.first { !reopened.collection.contains($0) }!
+reopened.rate(locked, 2)
+expect(!reopened.collection.contains(locked), "Rating unlocked a card")
+
+testNow += day + 1
+expect(reopened.dueCount == 20, "Cards should be due after one day")
+reopened.startGame(difficulty: .normal)
+finishSession(reopened)
+expect(reopened.newCards.count == 7 && reopened.dueCount == 17, "Session should mix in three reviews")
+reopened.startReview()
+finishSession(reopened)
+expect(reopened.newCards.isEmpty && reopened.dueCount == 7, "Review did not use due cards")
+testNow += 2 * day
+expect(reopened.dueCount == 14, "Second review must wait three days")
+for _ in 0..<8 { reopened.startGame(difficulty: .normal); finishSession(reopened) }
+expect(reopened.collection.count() == TriviaBank.items.count, "Collection cannot be completed")
+
+zukanStore.removePersistentDomain(forName: zukanSuite)
+let abandoned = GameManager(defaults: zukanStore, now: { testNow }, playsSound: false)
+abandoned.startGame(difficulty: .easy)
+abandoned.beginTyping()
+abandoned.processKey(abandoned.expectedKey.first!)
+testNow += 1_000
+abandoned.updateClock()
+expect(abandoned.timedOut && abandoned.collection.count() == 0, "Unfinished question was collected")
+
 // The native key receiver must use the unconverted key, suppress repeat and
 // modifiers, and ignore editing keys without resetting game progress.
 let view = RomajiKeyboardInput.KeyboardView()

@@ -71,14 +71,29 @@ struct TextSegment: Equatable {
     }
 }
 
+struct TriviaSource: Equatable {
+    let name: String
+    let url: String
+
+    init(_ name: String, _ url: String) {
+        self.name = name
+        self.url = url
+    }
+}
+
 struct TriviaItem: Identifiable {
-    let id = UUID()
+    /// 図鑑の記録に使う固定の名前。公開後は変更しないこと。
+    let id: String
     let category: TriviaCategory
     let segments: [TextSegment]
     let explanation: String
     let difficulty: Difficulty
+    let source: TriviaSource
 
-    init(category: TriviaCategory, text: String, explanation: String, difficulty: Difficulty) {
+    init(id: String, category: TriviaCategory, text: String, explanation: String,
+         difficulty: Difficulty, source: TriviaSource) {
+        self.id = id
+        self.source = source
         self.category = category
         self.segments = TextSegment.parse(text)
         self.explanation = explanation
@@ -123,6 +138,7 @@ struct QuestionResult: Identifiable {
 
 enum GamePhase: Equatable {
     case menu
+    case collection
     case countdown(Int)
     case playing
     case paused

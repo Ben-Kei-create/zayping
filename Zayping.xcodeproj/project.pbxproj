@@ -24,6 +24,8 @@
 		AA0018000000000000000018 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = AB0018000000000000000018 /* PrivacyInfo.xcprivacy */; };
 		AA0000000000000000000019 /* RomajiMatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000019 /* RomajiMatcher.swift */; };
 		AA0000000000000000000020 /* RomajiKeyboardInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000020 /* RomajiKeyboardInput.swift */; };
+		AA0000000000000000000021 /* TriviaCollection.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000021 /* TriviaCollection.swift */; };
+		AA0000000000000000000022 /* CollectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000022 /* CollectionView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -46,6 +48,8 @@
 		AB0018000000000000000018 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		AB0000000000000000000019 /* RomajiMatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RomajiMatcher.swift; sourceTree = "<group>"; };
 		AB0000000000000000000020 /* RomajiKeyboardInput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RomajiKeyboardInput.swift; sourceTree = "<group>"; };
+		AB0000000000000000000021 /* TriviaCollection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TriviaCollection.swift; sourceTree = "<group>"; };
+		AB0000000000000000000022 /* CollectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CollectionView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -89,6 +93,7 @@
 				AB0007000000000000000007 /* TriviaItem.swift */,
 				AB0008000000000000000008 /* GameManager.swift */,
 				AB0000000000000000000019 /* RomajiMatcher.swift */,
+				AB0000000000000000000021 /* TriviaCollection.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -100,6 +105,7 @@
 				AB0003000000000000000003 /* HomeView.swift */,
 				AB0004000000000000000004 /* GamePlayView.swift */,
 				AB0006000000000000000006 /* GameOverView.swift */,
+				AB0000000000000000000022 /* CollectionView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -215,6 +221,7 @@
 				AA0003000000000000000003 /* HomeView.swift in Sources */,
 				AA0004000000000000000004 /* GamePlayView.swift in Sources */,
 				AA0006000000000000000006 /* GameOverView.swift in Sources */,
+				AA0000000000000000000022 /* CollectionView.swift in Sources */,
 				AA0007000000000000000007 /* TriviaItem.swift in Sources */,
 				AA0008000000000000000008 /* GameManager.swift in Sources */,
 				AA0009000000000000000009 /* TriviaBank.swift in Sources */,
@@ -225,6 +232,7 @@
 				AA0014000000000000000014 /* ProgressBar.swift in Sources */,
 				AA0000000000000000000020 /* RomajiKeyboardInput.swift in Sources */,
 				AA0000000000000000000019 /* RomajiMatcher.swift in Sources */,
+				AA0000000000000000000021 /* TriviaCollection.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

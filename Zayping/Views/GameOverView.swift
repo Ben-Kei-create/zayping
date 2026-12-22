@@ -41,6 +41,22 @@ struct GameOverView: View {
                         .buttonStyle(.bordered)
                 }
 
+                HStack(spacing: 14) {
+                    Image(systemName: "books.vertical.fill")
+                        .font(.title2).foregroundColor(Color.theme.neonYellow)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(game.newCards.isEmpty ? "今回の新しいカードはありません" : "図鑑に新しいカードが\(game.newCards.count)枚入りました")
+                            .font(.headline)
+                        Text("これまでに \(game.collection.count()) / \(TriviaBank.items.count) 枚")
+                            .font(.caption.monospacedDigit()).foregroundColor(Color.theme.textSecondary)
+                    }
+                    Spacer()
+                    Button("図鑑を見る") { game.openCollection() }
+                        .buttonStyle(.borderedProminent)
+                }
+                .padding(18).background(Color.theme.cardBackground)
+                .clipShape(RoundedRectangle(cornerRadius: 16))
+
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3), spacing: 22) {
                     FinalStat(icon: "speedometer", title: "WPM", value: String(format: "%.1f", game.wpm), color: Color.theme.neonBlue)
                     FinalStat(icon: "keyboard", title: "正解キー / 分", value: String(format: "%.0f", game.cpm), color: Color.theme.neonPurple)
@@ -75,12 +91,15 @@ struct GameOverView: View {
 
                 VStack(alignment: .leading, spacing: 12) {
                     Text("10問のふり返り").font(.headline)
-                    Text("問題を開くと雑学の解説を読めます。")
+                    Text("問題を開くと、解説を読んで「へぇ」を付けられます。")
                         .font(.caption).foregroundColor(Color.theme.textSecondary)
                     ForEach(Array(game.results.enumerated()), id: \.element.id) { index, result in
                         DisclosureGroup {
                             VStack(alignment: .leading, spacing: 10) {
                                 Text(result.trivia.explanation).font(.subheadline)
+                                if game.collection.contains(result.trivia) {
+                                    CardReactions(item: result.trivia)
+                                }
                                 Text(String(format: "%.1f秒 / %.1f WPM / ミス %d / %d pt", result.timeTaken, result.wpm, result.mistakes, result.score))
                                     .font(.caption.monospacedDigit()).foregroundColor(Color.theme.textSecondary)
                             }

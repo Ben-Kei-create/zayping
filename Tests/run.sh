@@ -5,6 +5,7 @@ test_output=$(mktemp -d "${TMPDIR:-/tmp}/zayping-romaji-tests.XXXXXX")
 trap 'rm -rf "$test_output"' EXIT
 swiftc Zayping/Models/TriviaItem.swift \
     Zayping/Models/RomajiMatcher.swift \
+    Zayping/Models/TriviaCollection.swift \
     Zayping/Models/GameManager.swift \
     Zayping/Data/TriviaBank.swift \
     Zayping/Components/RomajiKeyboardInput.swift \

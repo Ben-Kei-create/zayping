@@ -15,6 +15,10 @@ struct ContentView: View {
                         removal: .opacity
                     ))
 
+            case .collection:
+                CollectionView()
+                    .transition(.opacity)
+
             case .countdown(let count):
                 CountdownOverlay(count: count)
                     .transition(.opacity)

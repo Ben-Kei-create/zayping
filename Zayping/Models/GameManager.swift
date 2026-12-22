@@ -29,6 +29,10 @@ final class GameManager: ObservableObject {
     @Published private(set) var isPracticeSession = false
     @Published private(set) var timedOut = false
     @Published private(set) var isNewRecord = false
+    @Published private(set) var collection: TriviaCollection
+    @Published private(set) var newCards: [TriviaItem] = []
+    @Published private(set) var isNewCard = false
+    @Published var collectionFilter: CollectionFilter = .all
 
     private let defaults: UserDefaults
     private let now: () -> Date
@@ -53,6 +57,7 @@ final class GameManager: ObservableObject {
         self.defaults = defaults
         self.now = now
         self.playsSound = playsSound
+        collection = TriviaCollection(defaults: defaults)
         soundEnabled = defaults.object(forKey: "typing.sound") as? Bool ?? false
         keyboardVisible = defaults.object(forKey: "typing.keyboard") as? Bool ?? true
         detailsVisible = defaults.object(forKey: "typing.details") as? Bool ?? true
@@ -94,8 +99,36 @@ final class GameManager: ObservableObject {
 
     func startGame(difficulty: Difficulty) {
         self.difficulty = difficulty
-        sessionItems = TriviaBank.randomItems(count: totalQuestions, difficulty: difficulty)
+        sessionItems = collection.sessionItems(from: TriviaBank.pool(for: difficulty),
+                                               count: totalQuestions, at: now())
         beginSession()
+    }
+
+    var dueCount: Int { collection.items(matching: .due, at: now()).count }
+
+    var filteredCards: [TriviaItem] { collection.items(matching: collectionFilter, at: now()) }
+
+    func startReview() {
+        guard dueCount > 0 else { return }
+        practiceMode = true
+        sessionItems = collection.reviewItems(count: totalQuestions)
+        beginSession()
+    }
+
+    func openCollection(_ filter: CollectionFilter = .all) {
+        guard phase == .menu || phase == .gameOver else { return }
+        collectionFilter = filter
+        phase = .collection
+    }
+
+    func rate(_ item: TriviaItem, _ rating: Int) {
+        collection.rate(item, rating)
+        collection.save(to: defaults)
+    }
+
+    func toggleFavorite(_ item: TriviaItem) {
+        collection.toggleFavorite(item)
+        collection.save(to: defaults)
     }
 
     func startWeakKeyPractice() {
@@ -130,6 +163,7 @@ final class GameManager: ObservableObject {
         streak = 0
         bestStreak = 0
         results = []
+        newCards = []
         elapsed = 0
         accumulated = 0
         activeSince = nil
@@ -149,6 +183,7 @@ final class GameManager: ObservableObject {
         let trivia = sessionItems[currentQuestion]
         currentQuestion += 1
         currentTrivia = trivia
+        isNewCard = !collection.contains(trivia)
         romaji = RomajiMatcher(reading: trivia.reading)
         currentIndex = 0
         completedKana = 0
@@ -305,6 +340,9 @@ final class GameManager: ObservableObject {
         results.append(QuestionResult(trivia: trivia, correctCount: questionCorrect,
             totalCount: questionAttempts, timeTaken: max(0, elapsed - questionStartedAt),
             maxStreak: questionBestStreak, score: questionScore, completed: completed))
+        guard completed else { return }
+        if collection.recordCompletion(of: trivia, at: now()) { newCards.append(trivia) }
+        collection.save(to: defaults)
     }
 
     private func endGame() {

@@ -124,6 +124,12 @@ struct GamePlayView: View {
                     Text(trivia.category.rawValue)
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundColor(Color.theme.neonPurple)
+                    if game.isNewCard {
+                        Text("NEW")
+                            .font(.system(size: 11, weight: .black))
+                            .foregroundColor(Color.theme.neonYellow)
+                            .accessibilityLabel("図鑑に未収集")
+                    }
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 6)
