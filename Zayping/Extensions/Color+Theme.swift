@@ -16,6 +16,6 @@ struct ThemeColors {
     let textSecondary = Color(white: 0.6)
     let correct = Color(red: 0.0, green: 0.9, blue: 0.4)
     let incorrect = Color(red: 1.0, green: 0.2, blue: 0.3)
-    let pending = Color(white: 0.3)
+    let pending = Color(white: 0.65)
     let currentHighlight = Color(red: 0.3, green: 0.7, blue: 1.0)
 }

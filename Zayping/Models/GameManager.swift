@@ -1,307 +1,331 @@
 import SwiftUI
 import Combine
+import AppKit
 
-/// ゲームが受け付けるキー操作
-enum GameKey: Equatable {
-    case character(Character)
-    case enter
-    case escape
-    case left
-    case right
-}
-
-class GameManager: ObservableObject {
-    @Published var phase: GamePhase = .menu
+final class GameManager: ObservableObject {
+    @Published private(set) var phase: GamePhase = .menu
     @Published var difficulty: Difficulty = .normal
-    @Published private(set) var currentRound: Int = 0
-    @Published private(set) var totalRounds: Int = 8
+    @Published var practiceMode = false
+    @Published var soundEnabled: Bool { didSet { defaults.set(soundEnabled, forKey: "typing.sound") } }
+    @Published var keyboardVisible: Bool { didSet { defaults.set(keyboardVisible, forKey: "typing.keyboard") } }
+    @Published private(set) var currentQuestion = 0
+    let totalQuestions = 10
     @Published private(set) var currentTrivia: TriviaItem?
-    @Published private(set) var typer = RomajiTyper(reading: "")
-    @Published private(set) var timeRemaining: TimeInterval = 40
-    /// 画面表示・結果・ハイスコアのすべてに使う唯一のスコア
-    @Published private(set) var score: Int = 0
-    @Published private(set) var streak: Int = 0
-    @Published private(set) var bestStreak: Int = 0
-    @Published private(set) var roundResults: [RoundResult] = []
-    @Published private(set) var isMissing: Bool = false
-    @Published private(set) var isNewHighScore: Bool = false
-    @Published private(set) var showStreakEffect: Bool = false
-    @Published private(set) var comboMessage: String = ""
+    @Published private(set) var characters: [CharacterState] = []
+    @Published private(set) var currentIndex = 0
+    @Published private(set) var completedKana = 0
+    @Published private(set) var elapsed: TimeInterval = 0
+    @Published private(set) var score = 0
+    @Published private(set) var streak = 0
+    @Published private(set) var bestStreak = 0
+    @Published private(set) var results: [QuestionResult] = []
+    @Published private(set) var inputText = ""
+    @Published private(set) var showStreakEffect = false
+    @Published private(set) var comboMessage = ""
+    @Published private(set) var correctKeys = 0
+    @Published private(set) var mistakes = 0
+    @Published private(set) var missedKeys: [String: Int] = [:]
+    @Published private(set) var isPracticeSession = false
+    @Published private(set) var timedOut = false
+    @Published private(set) var isNewRecord = false
 
-    @AppStorage("highScore") var highScore: Int = 0
-
+    private let defaults: UserDefaults
+    private let now: () -> Date
+    private let playsSound: Bool
     private var timer: AnyCancellable?
     private var countdownTimer: AnyCancellable?
-    private var triviaQueue: [TriviaItem] = []
-    private var runningSince: Date = Date()
-    private var elapsedBeforePause: TimeInterval = 0
-    private var pausedInCountdown = false
-    private var roundCorrectKeys: Int = 0
-    private var roundTotalKeys: Int = 0
-    private var roundBestStreak: Int = 0
-    private var scoreAtRoundStart: Int = 0
-    private var missID: Int = 0
+    private var sessionItems: [TriviaItem] = []
+    private var activeSince: Date?
+    private var accumulated: TimeInterval = 0
+    private var questionStartedAt: TimeInterval = 0
+    private var questionCorrect = 0
+    private var questionAttempts = 0
+    private var questionScore = 0
+    private var questionBestStreak = 0
+    private var pausedPhase: GamePhase = .playing
+    private var romaji = RomajiMatcher(reading: "")
+    private var feedbackRevision = 0
+    private lazy var correctSound = NSSound(named: "Pop")
+    private lazy var wrongSound = NSSound(named: "Basso")
 
-    // MARK: - 進行
+    init(defaults: UserDefaults = .standard, now: @escaping () -> Date = Date.init, playsSound: Bool = true) {
+        self.defaults = defaults
+        self.now = now
+        self.playsSound = playsSound
+        soundEnabled = defaults.object(forKey: "typing.sound") as? Bool ?? false
+        keyboardVisible = defaults.object(forKey: "typing.keyboard") as? Bool ?? true
+    }
+
+    var timeRemaining: TimeInterval { max(0, difficulty.timeLimit - elapsed) }
+    var totalAccuracy: Double {
+        let attempts = correctKeys + mistakes
+        return attempts == 0 ? 0 : Double(correctKeys) / Double(attempts) * 100
+    }
+    /// Five correctly typed roman letters count as one word. Pauses/countdown are excluded.
+    var wpm: Double { elapsed > 0 ? Double(correctKeys) / 5 / elapsed * 60 : 0 }
+    var cpm: Double { wpm * 5 }
+    var completedQuestions: Int { results.filter(\.completed).count }
+    var expectedKey: String { currentIndex < characters.count ? String(characters[currentIndex].character) : "" }
+    var highScore: Int { defaults.integer(forKey: recordKey(practice: practiceMode)) }
+    var sessionHighScore: Int { defaults.integer(forKey: recordKey(practice: isPracticeSession)) }
+    var finalRank: Rank {
+        guard completedQuestions == totalQuestions else { return .d }
+        return Rank.from(accuracy: totalAccuracy, wpm: wpm)
+    }
+    var weakKeys: [(key: String, count: Int)] {
+        missedKeys.map { (key: $0.key, count: $0.value) }.sorted {
+            $0.count == $1.count ? $0.key < $1.key : $0.count > $1.count
+        }
+    }
+    var lifetimeWeakKeys: [(key: String, count: Int)] {
+        savedWeakKeys.map { (key: $0.key, count: $0.value) }.sorted {
+            $0.count == $1.count ? $0.key < $1.key : $0.count > $1.count
+        }
+    }
+    private var savedWeakKeys: [String: Int] {
+        (defaults.dictionary(forKey: "typing.weakKeys.v1") as? [String: Int]) ?? [:]
+    }
+
+    private func recordKey(practice: Bool) -> String {
+        "typing.best.v3.\(difficulty.rawValue).\(practice ? "practice" : "timed")"
+    }
 
     func startGame(difficulty: Difficulty) {
-        stopTimers()
         self.difficulty = difficulty
-        totalRounds = difficulty.roundCount
-        currentRound = 0
+        sessionItems = TriviaBank.randomItems(count: totalQuestions, difficulty: difficulty)
+        beginSession()
+    }
+
+    func startWeakKeyPractice() {
+        let weak = savedWeakKeys
+        guard !weak.isEmpty else { return }
+        practiceMode = true
+        let candidates = TriviaBank.items.shuffled()
+        sessionItems = Array(candidates.sorted { left, right in
+            Self.weaknessWeight(left, weak: weak) > Self.weaknessWeight(right, weak: weak)
+        }.prefix(totalQuestions))
+        beginSession()
+    }
+
+    private static func weaknessWeight(_ item: TriviaItem, weak: [String: Int]) -> Int {
+        let guide = RomajiMatcher(reading: item.reading).guide
+        return guide.reduce(0) { $0 + min(weak[String($1)] ?? 0, 20) }
+    }
+
+    func retrySameQuestions() {
+        guard sessionItems.count == totalQuestions else { return }
+        practiceMode = isPracticeSession
+        beginSession()
+    }
+
+    private func beginSession() {
+        timer?.cancel()
+        countdownTimer?.cancel()
+        feedbackRevision += 1
+        isPracticeSession = practiceMode
+        currentQuestion = 0
         score = 0
-        roundResults = []
-        bestStreak = 0
-        isNewHighScore = false
-
-        triviaQueue = TriviaBank.randomItems(count: totalRounds, difficulty: difficulty)
-        startNextRound()
-    }
-
-    private func startNextRound() {
-        guard currentRound < totalRounds, !triviaQueue.isEmpty else {
-            endGame()
-            return
-        }
-
-        currentRound += 1
-        let trivia = triviaQueue.removeFirst()
-        currentTrivia = trivia
-        typer = RomajiTyper(reading: trivia.reading)
         streak = 0
-        roundBestStreak = 0
-        roundCorrectKeys = 0
-        roundTotalKeys = 0
-        scoreAtRoundStart = score
-        elapsedBeforePause = 0
-        timeRemaining = difficulty.timeLimit
-        isMissing = false
+        bestStreak = 0
+        results = []
+        elapsed = 0
+        accumulated = 0
+        activeSince = nil
+        correctKeys = 0
+        mistakes = 0
+        missedKeys = [:]
+        timedOut = false
+        isNewRecord = false
         showStreakEffect = false
-
-        startCountdown()
+        comboMessage = ""
+        loadNextQuestion()
+        startCountdown(from: 3)
     }
 
-    private func startCountdown() {
-        var count = 3
-        phase = .countdown(count)
+    private func loadNextQuestion() {
+        guard currentQuestion < sessionItems.count else { return }
+        let trivia = sessionItems[currentQuestion]
+        currentQuestion += 1
+        currentTrivia = trivia
+        romaji = RomajiMatcher(reading: trivia.reading)
+        currentIndex = 0
+        completedKana = 0
+        inputText = ""
+        questionCorrect = 0
+        questionAttempts = 0
+        questionScore = 0
+        questionBestStreak = 0
+        questionStartedAt = elapsed
+        updateCharacters()
+    }
 
+    private func startCountdown(from initialCount: Int) {
+        var count = initialCount
+        phase = .countdown(count)
         countdownTimer?.cancel()
         countdownTimer = Timer.publish(every: 1, on: .main, in: .common)
-            .autoconnect()
-            .sink { [weak self] _ in
+            .autoconnect().sink { [weak self] _ in
                 guard let self = self else { return }
                 count -= 1
-                if count > 0 {
-                    self.phase = .countdown(count)
-                } else {
-                    self.countdownTimer?.cancel()
-                    self.startPlaying()
-                }
+                if count > 0 { self.phase = .countdown(count) }
+                else { self.beginTyping() }
             }
     }
 
-    private func startPlaying() {
+    // Also gives regression tests a deterministic way to finish the initial countdown.
+    func beginTyping() {
+        guard case .countdown = phase else { return }
+        countdownTimer?.cancel()
+        activeSince = now()
         phase = .playing
-        runningSince = Date()
+        startTimer()
+    }
+
+    private func startTimer() {
         timer?.cancel()
         timer = Timer.publish(every: 0.1, on: .main, in: .common)
-            .autoconnect()
-            .sink { [weak self] _ in
-                guard let self = self else { return }
-                self.timeRemaining = max(0, self.difficulty.timeLimit - self.elapsed)
-                if self.timeRemaining <= 0 {
-                    self.finishRound()
-                }
-            }
+            .autoconnect().sink { [weak self] _ in self?.updateClock() }
     }
 
-    private var elapsed: TimeInterval {
-        elapsedBeforePause + Date().timeIntervalSince(runningSince)
+    func updateClock() {
+        guard phase == .playing, let activeSince = activeSince else { return }
+        elapsed = accumulated + max(0, now().timeIntervalSince(activeSince))
+        if !isPracticeSession && elapsed >= difficulty.timeLimit {
+            elapsed = difficulty.timeLimit
+            timedOut = true
+            saveQuestion(completed: false)
+            endGame()
+        }
+    }
+
+    func processKey(_ key: Character) {
+        guard phase == .playing else { return }
+        updateClock()
+        guard phase == .playing, currentIndex < characters.count else { return }
+        questionAttempts += 1
+        if romaji.consume(key) {
+            correctKeys += 1
+            questionCorrect += 1
+            inputText = romaji.accepted
+            currentIndex = inputText.count
+            streak += 1
+            bestStreak = max(bestStreak, streak)
+            questionBestStreak = max(questionBestStreak, streak)
+            // Score finished kana, not keys, so "shi" earns no more than "si".
+            let points = (romaji.completedKana - completedKana) * (20 + min(streak, 100) / 5)
+            completedKana = romaji.completedKana
+            score += points
+            questionScore += points
+            updateCharacters()
+            playFeedback(correct: true)
+            if streak % 25 == 0 { triggerStreakEffect() }
+            if romaji.isComplete {
+                saveQuestion(completed: true)
+                if currentQuestion == totalQuestions { endGame() }
+                else { loadNextQuestion() } // No result screen or countdown between questions.
+            }
+        } else {
+            mistakes += 1
+            missedKeys[expectedKey, default: 0] += 1
+            streak = 0
+            showStreakEffect = false
+            characters[currentIndex].status = .incorrect
+            playFeedback(correct: false)
+            feedbackRevision += 1
+            let revision = feedbackRevision
+            let question = currentQuestion
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+                guard let self = self, self.feedbackRevision == revision,
+                      self.currentQuestion == question, self.currentIndex < self.characters.count,
+                      self.characters[self.currentIndex].status == .incorrect else { return }
+                self.characters[self.currentIndex].status = .current
+            }
+        }
+    }
+
+    private func updateCharacters() {
+        characters = romaji.guide.enumerated().map { index, character in
+            CharacterState(character: character, status: index < currentIndex ? .correct :
+                (index == currentIndex ? .current : .pending))
+        }
+    }
+
+    private func playFeedback(correct: Bool) {
+        guard soundEnabled && playsSound else { return }
+        let sound = correct ? correctSound : wrongSound
+        sound?.stop()
+        sound?.play()
+    }
+
+    private func triggerStreakEffect() {
+        comboMessage = "\(streak) COMBO!"
+        showStreakEffect = true
+        feedbackRevision += 1
+        let revision = feedbackRevision
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+            guard let self = self, self.feedbackRevision == revision else { return }
+            self.showStreakEffect = false
+        }
+    }
+
+    func togglePause() {
+        if phase == .paused { resume() } else { pause() }
     }
 
     func pause() {
         switch phase {
         case .playing:
-            elapsedBeforePause = elapsed
-            pausedInCountdown = false
-        case .countdown:
-            pausedInCountdown = true
-        default:
-            return
+            updateClock()
+            guard phase == .playing else { return }
+            accumulated = elapsed
+            activeSince = nil
+        case .countdown: break
+        default: return
         }
-        stopTimers()
+        pausedPhase = phase
+        timer?.cancel()
+        countdownTimer?.cancel()
         phase = .paused
     }
 
     func resume() {
         guard phase == .paused else { return }
-        if pausedInCountdown {
-            startCountdown()
-        } else {
-            startPlaying()
+        if case .countdown(let count) = pausedPhase { startCountdown(from: count) }
+        else {
+            activeSince = now()
+            phase = .playing
+            startTimer()
         }
     }
 
-    func proceedAfterResult() {
-        guard phase == .roundResult else { return }
-        startNextRound()
-    }
-
-    func returnToMenu() {
-        stopTimers()
-        phase = .menu
-        score = 0
-        currentRound = 0
-        roundResults = []
-    }
-
-    private func stopTimers() {
-        timer?.cancel()
-        countdownTimer?.cancel()
-    }
-
-    // MARK: - キー操作
-
-    /// キーを処理したら true を返す。
-    func handleKey(_ key: GameKey) -> Bool {
-        switch (phase, key) {
-        case (.menu, .enter):
-            startGame(difficulty: difficulty)
-        case (.menu, .left):
-            selectDifficulty(offset: -1)
-        case (.menu, .right):
-            selectDifficulty(offset: 1)
-        case (.playing, .character(let character)):
-            typeKey(character)
-        case (.playing, .escape), (.countdown, .escape):
-            pause()
-        case (.paused, .enter), (.paused, .escape):
-            resume()
-        case (.roundResult, .enter):
-            proceedAfterResult()
-        case (.gameOver, .enter):
-            startGame(difficulty: difficulty)
-        case (.gameOver, .escape):
-            returnToMenu()
-        case (.countdown, .character(let character)), (.roundResult, .character(let character)):
-            // 勢いで打ち続けたキーで警告音を鳴らさない(空白はボタン操作に使うので通す)
-            return character != " "
-        default:
-            return false
-        }
-        return true
-    }
-
-    private func selectDifficulty(offset: Int) {
-        let all = Difficulty.allCases
-        guard let index = all.firstIndex(of: difficulty) else { return }
-        difficulty = all[min(max(index + offset, 0), all.count - 1)]
-    }
-
-    private func typeKey(_ character: Character) {
-        // 空白は入力ミスに数えない
-        guard !character.isWhitespace, let key = character.lowercased().first else { return }
-
-        roundTotalKeys += 1
-        let kanaBefore = typer.completedKana
-
-        guard typer.type(key) else {
-            registerMiss()
-            return
-        }
-
-        isMissing = false
-        roundCorrectKeys += 1
-        streak += 1
-        roundBestStreak = max(roundBestStreak, streak)
-        bestStreak = max(bestStreak, streak)
-        if streak % 20 == 0 {
-            triggerStreakEffect()
-        }
-
-        // かな単位で加点し、si と shi のような打鍵数の違いで差がつかないようにする
-        let multiplier = 1.0 + Double(min(streak, 60)) / 60.0
-        score += Int(Double((typer.completedKana - kanaBefore) * 10) * multiplier)
-
-        if typer.isComplete {
-            finishRound()
-        }
-    }
-
-    private func registerMiss() {
-        streak = 0
-        isMissing = true
-        missID += 1
-        let id = missID
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
-            guard let self = self, self.missID == id else { return }
-            self.isMissing = false
-        }
-    }
-
-    private func triggerStreakEffect() {
-        let messages = ["ナイス！", "すごい！", "最高！", "神！", "鬼タイピング！", "止まらない！"]
-        comboMessage = messages[min(streak / 20 - 1, messages.count - 1)]
-        showStreakEffect = true
-
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
-            self?.showStreakEffect = false
-        }
-    }
-
-    // MARK: - 結果
-
-    private func finishRound() {
-        guard phase == .playing, let trivia = currentTrivia else { return }
-        stopTimers()
-        let timeTaken = min(elapsed, difficulty.timeLimit)
-
-        if typer.isComplete {
-            let accuracy = Double(roundCorrectKeys) / Double(max(roundTotalKeys, 1))
-            score += Int((difficulty.timeLimit - timeTaken) * 5) + Int(accuracy * 200)
-        }
-
-        roundResults.append(RoundResult(
-            trivia: trivia,
-            correctKeys: roundCorrectKeys,
-            totalKeys: roundTotalKeys,
-            timeTaken: timeTaken,
-            maxStreak: roundBestStreak,
-            progress: Double(typer.completedKana) / Double(max(typer.kanaCount, 1)),
-            score: score - scoreAtRoundStart
-        ))
-        phase = .roundResult
+    private func saveQuestion(completed: Bool) {
+        guard let trivia = currentTrivia, results.count < currentQuestion else { return }
+        results.append(QuestionResult(trivia: trivia, correctCount: questionCorrect,
+            totalCount: questionAttempts, timeTaken: max(0, elapsed - questionStartedAt),
+            maxStreak: questionBestStreak, score: questionScore, completed: completed))
     }
 
     private func endGame() {
-        stopTimers()
-        isNewHighScore = score > highScore
-        if isNewHighScore {
-            highScore = score
+        timer?.cancel()
+        countdownTimer?.cancel()
+        activeSince = nil
+        accumulated = elapsed
+        isNewRecord = score > sessionHighScore && completedQuestions == totalQuestions
+        if isNewRecord { defaults.set(score, forKey: recordKey(practice: isPracticeSession)) }
+        var history = savedWeakKeys
+        for (key, count) in missedKeys {
+            history[key, default: 0] += count
         }
+        defaults.set(history, forKey: "typing.weakKeys.v1")
+        showStreakEffect = false
         phase = .gameOver
     }
 
-    var totalAccuracy: Double {
-        let total = roundResults.reduce(0) { $0 + $1.totalKeys }
-        guard total > 0 else { return 0 }
-        return Double(roundResults.reduce(0) { $0 + $1.correctKeys }) / Double(total) * 100
-    }
-
-    /// 1分あたりの正しい打鍵数
-    var keysPerMinute: Double {
-        let time = roundResults.reduce(0.0) { $0 + $1.timeTaken }
-        guard time > 0 else { return 0 }
-        return Double(roundResults.reduce(0) { $0 + $1.correctKeys }) / time * 60
-    }
-
-    var completedRounds: Int {
-        roundResults.filter(\.isCompleted).count
-    }
-
-    var finalRank: Rank {
-        guard !roundResults.isEmpty else { return .d }
-        let progress = roundResults.reduce(0.0) { $0 + $1.progress } / Double(roundResults.count)
-        return Rank.from(progress: progress, accuracy: totalAccuracy, keysPerMinute: keysPerMinute)
+    func returnToMenu() {
+        timer?.cancel()
+        countdownTimer?.cancel()
+        activeSince = nil
+        feedbackRevision += 1
+        phase = .menu
     }
 }

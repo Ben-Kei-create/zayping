@@ -7,7 +7,7 @@ struct StreakIndicator: View {
 
     var body: some View {
         VStack(spacing: 4) {
-            if streak >= 10 {
+            if streak >= 5 {
                 HStack(spacing: 6) {
                     Image(systemName: "flame.fill")
                         .foregroundColor(flameColor)
@@ -51,8 +51,8 @@ struct StreakIndicator: View {
     }
 
     private var flameColor: Color {
-        if streak >= 60 { return Color.theme.neonPink }
-        if streak >= 30 { return Color.theme.neonYellow }
+        if streak >= 20 { return Color.theme.neonPink }
+        if streak >= 10 { return Color.theme.neonYellow }
         return Color.orange
     }
 }

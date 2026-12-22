@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 struct ContentView: View {
@@ -20,20 +19,9 @@ struct ContentView: View {
                 CountdownOverlay(count: count)
                     .transition(.opacity)
 
-            case .playing:
+            case .playing, .paused:
                 GamePlayView()
                     .transition(.opacity)
-
-            case .paused:
-                PauseView()
-                    .transition(.opacity)
-
-            case .roundResult:
-                RoundResultView()
-                    .transition(.asymmetric(
-                        insertion: .move(edge: .trailing).combined(with: .opacity),
-                        removal: .opacity
-                    ))
 
             case .gameOver:
                 GameOverView()
@@ -43,10 +31,36 @@ struct ContentView: View {
                     ))
             }
         }
-        .animation(.easeInOut(duration: 0.4), value: game.phase)
-        .background(KeyMonitor(onKey: game.handleKey))
+        .accessibilityHidden(game.phase == .paused)
+        .animation(.easeInOut(duration: 0.2), value: game.phase)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
             game.pause()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
+            game.pause()
+        }
+        .onExitCommand { game.togglePause() }
+        .overlay {
+            if game.phase == .paused { pauseOverlay }
+        }
+    }
+    private var pauseOverlay: some View {
+        ZStack {
+            Color.theme.background.opacity(0.97)
+            VStack(spacing: 24) {
+                Image(systemName: "pause.circle.fill")
+                    .font(.system(size: 48)).foregroundColor(Color.theme.neonBlue)
+                Text("一時停止").font(.largeTitle.bold())
+                Text("計測は停止中です。再開すると続きから入力できます。")
+                    .foregroundColor(Color.theme.textSecondary)
+                Button("続ける（Esc）") { game.resume() }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.escape, modifiers: [])
+                Button("同じ10問でやり直す") { game.retrySameQuestions() }
+                    .keyboardShortcut("r", modifiers: .command)
+                Button("メニューに戻る") { game.returnToMenu() }
+            }
+            .foregroundColor(Color.theme.textPrimary)
         }
     }
 }
@@ -85,119 +99,5 @@ struct CountdownOverlay: View {
                     opacity = 1.0
                 }
             }
-    }
-}
-
-/// 一時停止中は問題文を隠し、止めて先読みできないようにする。
-struct PauseView: View {
-    @EnvironmentObject var game: GameManager
-
-    var body: some View {
-        VStack(spacing: 24) {
-            Text("一時停止中")
-                .font(.system(size: 36, weight: .black, design: .rounded))
-                .foregroundColor(Color.theme.textPrimary)
-
-            Button {
-                game.resume()
-            } label: {
-                Text("再開する(Enter)")
-                    .font(.system(size: 18, weight: .bold, design: .rounded))
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 36)
-                    .padding(.vertical, 14)
-                    .background(
-                        Capsule()
-                            .fill(
-                                LinearGradient(
-                                    colors: [Color.theme.neonBlue, Color.theme.neonPurple],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
-                            )
-                    )
-            }
-            .buttonStyle(.plain)
-
-            Button {
-                game.returnToMenu()
-            } label: {
-                Text("やめてメニューに戻る")
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundColor(Color.theme.textSecondary)
-                    .padding(8)
-            }
-            .buttonStyle(.plain)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-}
-
-/// ウインドウへのキー入力を、日本語入力に渡る前に直接受け取る。
-struct KeyMonitor: NSViewRepresentable {
-    let onKey: (GameKey) -> Bool
-
-    func makeNSView(context: Context) -> MonitorView {
-        let view = MonitorView()
-        view.onKey = onKey
-        return view
-    }
-
-    func updateNSView(_ view: MonitorView, context: Context) {
-        view.onKey = onKey
-    }
-
-    static func dismantleNSView(_ view: MonitorView, coordinator: ()) {
-        view.stop()
-    }
-
-    final class MonitorView: NSView {
-        var onKey: ((GameKey) -> Bool)?
-        private var monitor: Any?
-
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            stop()
-            guard window != nil else { return }
-            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-                guard let self = self, event.window === self.window,
-                      event.modifierFlags.isDisjoint(with: [.command, .control, .option]),
-                      let key = Self.gameKey(for: event) else {
-                    return event
-                }
-                // 押しっぱなしの連続入力は無視する
-                if event.isARepeat { return nil }
-                return self.onKey?(key) == true ? nil : event
-            }
-        }
-
-        func stop() {
-            if let monitor = monitor {
-                NSEvent.removeMonitor(monitor)
-            }
-            monitor = nil
-        }
-
-        private static func gameKey(for event: NSEvent) -> GameKey? {
-            switch event.keyCode {
-            case 36, 76: return .enter
-            case 53: return .escape
-            case 123: return .left
-            case 124: return .right
-            default: break
-            }
-            if let character = event.characters?.first, character.isASCII {
-                let isPrintable = (0x20...0x7E).contains(character.asciiValue ?? 0)
-                return isPrintable ? .character(character) : nil
-            }
-            // かな入力などで英字が得られないときは、キーの位置から判断する
-            return keyPositions[event.keyCode].map(GameKey.character)
-        }
-
-        private static let keyPositions: [UInt16: Character] = [
-            0: "a", 1: "s", 2: "d", 3: "f", 4: "h", 5: "g", 6: "z", 7: "x", 8: "c", 9: "v",
-            11: "b", 12: "q", 13: "w", 14: "e", 15: "r", 16: "y", 17: "t", 27: "-", 31: "o",
-            32: "u", 34: "i", 35: "p", 37: "l", 38: "j", 40: "k", 45: "n", 46: "m",
-        ]
     }
 }
