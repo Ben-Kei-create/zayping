@@ -172,8 +172,10 @@ practice.updateClock()
 expect(practice.phase == .playing && !practice.timedOut, "Unlimited practice timed out")
 practice.soundEnabled = true
 practice.keyboardVisible = false
+expect(practice.detailsVisible, "Details should be on by default")
+practice.detailsVisible = false
 let reloaded = makeGame()
-expect(reloaded.soundEnabled && !reloaded.keyboardVisible, "Settings not persisted")
+expect(reloaded.soundEnabled && !reloaded.keyboardVisible && !reloaded.detailsVisible, "Settings not persisted")
 practice.returnToMenu()
 
 preferences.set(["f": 5, "x": 3], forKey: "typing.weakKeys.v1")

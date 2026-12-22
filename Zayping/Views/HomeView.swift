@@ -39,10 +39,11 @@ struct HomeView: View {
                 HStack(spacing: 30) {
                     Toggle("効果音", isOn: $game.soundEnabled)
                     Toggle("キーボードガイド", isOn: $game.keyboardVisible)
+                    Toggle("プレイ中の解説", isOn: $game.detailsVisible)
                 }
             }
             .toggleStyle(.switch)
-            .frame(maxWidth: 410)
+            .frame(maxWidth: 560)
 
             Button { game.startGame(difficulty: game.difficulty) } label: {
                 Label("10問スタート", systemImage: "keyboard.fill")

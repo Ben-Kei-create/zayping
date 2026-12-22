@@ -23,7 +23,7 @@ struct GamePlayView: View {
                     .padding(.horizontal, 30).padding(.top, 10)
             }
 
-            Spacer().frame(height: 18)
+            Spacer().frame(height: 12)
 
             categoryBadge
 
@@ -31,9 +31,21 @@ struct GamePlayView: View {
                 RubyText(segments: trivia.segments, completedKana: game.completedKana)
                     .padding(.horizontal, 30)
                     .padding(.top, 12)
+
+                if game.detailsVisible {
+                    // 2行分の高さを常に確保し、問題が変わっても下の入力位置を動かさない
+                    Label(trivia.explanation, systemImage: "lightbulb.fill")
+                        .font(.system(size: 13))
+                        .foregroundColor(Color.theme.textSecondary)
+                        .lineLimit(2, reservesSpace: true)
+                        .minimumScaleFactor(0.85)
+                        .frame(maxWidth: 700)
+                        .padding(.horizontal, 30)
+                        .padding(.top, 8)
+                }
             }
 
-            Spacer().frame(height: 20)
+            Spacer().frame(height: 12)
 
             ScrollViewReader { proxy in
                 ScrollView {
@@ -46,7 +58,7 @@ struct GamePlayView: View {
             .frame(minHeight: 80, maxHeight: 165)
             .padding(.horizontal, 30)
 
-            Spacer().frame(height: 20)
+            Spacer().frame(height: 8)
 
             StreakIndicator(
                 streak: game.streak,

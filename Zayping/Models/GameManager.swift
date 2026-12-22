@@ -8,6 +8,7 @@ final class GameManager: ObservableObject {
     @Published var practiceMode = false
     @Published var soundEnabled: Bool { didSet { defaults.set(soundEnabled, forKey: "typing.sound") } }
     @Published var keyboardVisible: Bool { didSet { defaults.set(keyboardVisible, forKey: "typing.keyboard") } }
+    @Published var detailsVisible: Bool { didSet { defaults.set(detailsVisible, forKey: "typing.details") } }
     @Published private(set) var currentQuestion = 0
     let totalQuestions = 10
     @Published private(set) var currentTrivia: TriviaItem?
@@ -54,6 +55,7 @@ final class GameManager: ObservableObject {
         self.playsSound = playsSound
         soundEnabled = defaults.object(forKey: "typing.sound") as? Bool ?? false
         keyboardVisible = defaults.object(forKey: "typing.keyboard") as? Bool ?? true
+        detailsVisible = defaults.object(forKey: "typing.details") as? Bool ?? true
     }
 
     var timeRemaining: TimeInterval { max(0, difficulty.timeLimit - elapsed) }
