@@ -4,23 +4,40 @@ struct HomeView: View {
     @EnvironmentObject var game: GameManager
 
     var body: some View {
-        VStack(spacing: 20) {
+        VStack(spacing: 18) {
             VStack(spacing: 6) {
-                Text("ZAYPING")
-                    .font(.system(size: 44, weight: .black, design: .rounded))
-                    .foregroundStyle(LinearGradient(colors: [Color.theme.neonBlue, Color.theme.neonPurple, Color.theme.neonPink], startPoint: .leading, endPoint: .trailing))
+                HStack(spacing: 10) {
+                    Image(systemName: "bolt.fill")
+                        .font(.system(size: 28, weight: .black))
+                        .foregroundStyle(
+                            LinearGradient(colors: [Color.theme.neonYellow, Color.theme.neonBlue],
+                                           startPoint: .top, endPoint: .bottom)
+                        )
+                        .shadow(color: Color.theme.neonBlue.opacity(0.6), radius: 10)
+                    Text("ZAYPING")
+                        .font(.system(size: 44, weight: .black, design: .rounded))
+                        .foregroundStyle(LinearGradient(colors: [Color.theme.neonBlue, Color.theme.neonYellow, Color.theme.neonPink], startPoint: .leading, endPoint: .trailing))
+                }
                 Text("打って集める、雑学図鑑。")
                     .font(.title3.weight(.semibold))
             }
 
             HStack(alignment: .top, spacing: 20) {
                 collectionPanel
-                playPanel.frame(width: 370)
+                playPanel.frame(width: 380)
             }
-            .frame(maxWidth: 960)
+            .frame(maxWidth: 980)
 
             Text("Space：スタート   /   Esc：一時停止・再開   /   英字キーをそのまま入力（ん = nn　長音 = -）")
                 .font(.caption).foregroundColor(Color.theme.textSecondary)
+
+            HStack(spacing: 16) {
+                Link("サポート", destination: AppLinks.support)
+                Link("プライバシーポリシー", destination: AppLinks.privacy)
+                Link("公式サイト", destination: AppLinks.home)
+            }
+            .font(.caption)
+            .foregroundColor(Color.theme.neonBlue)
         }
         .foregroundColor(Color.theme.textPrimary)
         .padding(24)
@@ -35,6 +52,7 @@ struct HomeView: View {
                 Text("\(game.collection.count())")
                     .font(.system(size: 34, weight: .black, design: .rounded))
                     .foregroundColor(Color.theme.neonYellow)
+                    .contentTransition(.numericText())
                 Text("/ \(TriviaBank.items.count) 枚")
                     .foregroundColor(Color.theme.textSecondary)
             }
@@ -53,18 +71,25 @@ struct HomeView: View {
                 }
                 .buttonStyle(.borderedProminent)
 
-                Button { game.startReview() } label: {
-                    Label(game.dueCount > 0 ? "復習する（\(game.dueCount)枚）" : "今日の復習はなし", systemImage: "arrow.clockwise")
+                Button {
+                    if game.dueCount > 0 { game.startReview() }
+                    else { game.openCollection(.due) }
+                } label: {
+                    Label(game.dueCount > 0 ? "復習する（\(game.dueCount)枚）" : "復習の予定を見る", systemImage: "arrow.clockwise")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
-                .disabled(game.dueCount == 0)
+                .help(game.dueCount > 0 ? "期限のきたカードを練習します" : "いま復習するカードはありません。図鑑の復習リストを開きます。")
             }
             .controlSize(.large)
         }
         .padding(18)
         .background(Color.theme.cardBackground)
         .clipShape(RoundedRectangle(cornerRadius: 16))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16)
+                .stroke(Color.theme.neonBlue.opacity(0.16), lineWidth: 1)
+        )
     }
 
     private func categoryButton(_ category: TriviaCategory) -> some View {
@@ -85,6 +110,10 @@ struct HomeView: View {
             .padding(.horizontal, 12).padding(.vertical, 10)
             .background(Color.theme.background)
             .clipShape(RoundedRectangle(cornerRadius: 10))
+            .overlay(
+                RoundedRectangle(cornerRadius: 10)
+                    .stroke(count == total ? Color.theme.neonYellow.opacity(0.45) : Color.clear, lineWidth: 1)
+            )
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(category.rawValue)、\(total)枚中\(count)枚")
@@ -97,6 +126,7 @@ struct HomeView: View {
                     .font(.title3.bold()).frame(maxWidth: .infinity).padding(.vertical, 16)
                     .background(LinearGradient(colors: [Color.theme.neonBlue, Color.theme.neonPurple], startPoint: .leading, endPoint: .trailing))
                     .clipShape(Capsule())
+                    .shadow(color: Color.theme.neonBlue.opacity(0.35), radius: 12, y: 4)
             }
             .buttonStyle(.plain)
             .keyboardShortcut(.space, modifiers: [])
@@ -113,7 +143,7 @@ struct HomeView: View {
                         .background(game.difficulty == difficulty ? Color.theme.neonPurple.opacity(0.3) : Color.theme.background)
                         .clipShape(RoundedRectangle(cornerRadius: 10))
                         .overlay(RoundedRectangle(cornerRadius: 10)
-                            .stroke(game.difficulty == difficulty ? Color.theme.neonPurple : .clear, lineWidth: 2))
+                            .stroke(game.difficulty == difficulty ? Color.theme.neonPurple : Color.theme.pending.opacity(0.18), lineWidth: 2))
                     }
                     .buttonStyle(.plain)
                 }
@@ -127,6 +157,7 @@ struct HomeView: View {
                 settingToggle("プレイ中の解説", isOn: $game.detailsVisible)
                 settingToggle("キーボードガイド", isOn: $game.keyboardVisible)
                 settingToggle("効果音", isOn: $game.soundEnabled)
+                settingToggle("触覚フィードバック", isOn: $game.hapticsEnabled)
             }
 
             if !game.lifetimeWeakKeys.isEmpty {
@@ -140,6 +171,10 @@ struct HomeView: View {
         .padding(18)
         .background(Color.theme.cardBackground)
         .clipShape(RoundedRectangle(cornerRadius: 16))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16)
+                .stroke(Color.theme.neonPurple.opacity(0.16), lineWidth: 1)
+        )
     }
 
     private func settingToggle(_ title: String, isOn: Binding<Bool>) -> some View {

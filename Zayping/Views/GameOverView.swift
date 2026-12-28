@@ -4,6 +4,8 @@ import AppKit
 struct GameOverView: View {
     @EnvironmentObject var game: GameManager
     @State private var copied = false
+    @State private var rankScale: CGFloat = 0.6
+    @State private var appeared = false
 
     var body: some View {
         ScrollView {
@@ -11,7 +13,9 @@ struct GameOverView: View {
                 HStack(spacing: 30) {
                     Text(game.finalRank.rawValue)
                         .font(.system(size: 76, weight: .black, design: .rounded))
-                        .foregroundStyle(LinearGradient(colors: [Color.theme.neonBlue, Color.theme.neonPurple], startPoint: .top, endPoint: .bottom))
+                        .foregroundStyle(LinearGradient(colors: [Color.theme.neonBlue, Color.theme.neonYellow], startPoint: .top, endPoint: .bottom))
+                        .scaleEffect(rankScale)
+                        .shadow(color: Color.theme.neonBlue.opacity(0.45), radius: 16)
                     VStack(alignment: .leading, spacing: 6) {
                         Text(game.timedOut ? "タイムアップ" : "10問クリア！")
                             .font(.largeTitle.bold())
@@ -24,6 +28,8 @@ struct GameOverView: View {
                             .font(.caption.bold()).foregroundColor(Color.theme.neonPink)
                     }
                 }
+                .opacity(appeared ? 1 : 0)
+                .offset(y: appeared ? 0 : 12)
 
                 HStack(spacing: 12) {
                     Button("同じ10問でリトライ") { game.retrySameQuestions() }
@@ -53,9 +59,38 @@ struct GameOverView: View {
                     Spacer()
                     Button("図鑑を見る") { game.openCollection() }
                         .buttonStyle(.borderedProminent)
+                    if game.dueCount > 0 {
+                        Button("復習する") { game.startReview() }
+                            .buttonStyle(.bordered)
+                    }
                 }
                 .padding(18).background(Color.theme.cardBackground)
                 .clipShape(RoundedRectangle(cornerRadius: 16))
+
+                if !game.newCards.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            ForEach(game.newCards) { card in
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text("NEW")
+                                        .font(.system(size: 10, weight: .black))
+                                        .foregroundColor(Color.theme.neonYellow)
+                                    Text("\(card.category.emoji) \(card.displayText)")
+                                        .font(.caption.weight(.semibold))
+                                        .lineLimit(2)
+                                }
+                                .padding(12)
+                                .frame(width: 180, alignment: .leading)
+                                .background(Color.theme.cardBackground)
+                                .clipShape(RoundedRectangle(cornerRadius: 12))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 12)
+                                        .stroke(Color.theme.neonYellow.opacity(0.45), lineWidth: 1)
+                                )
+                            }
+                        }
+                    }
+                }
 
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3), spacing: 22) {
                     FinalStat(icon: "speedometer", title: "WPM", value: String(format: "%.1f", game.wpm), color: Color.theme.neonBlue)
@@ -124,6 +159,12 @@ struct GameOverView: View {
             .frame(maxWidth: .infinity)
             .foregroundColor(Color.theme.textPrimary)
         }
+        .onAppear {
+            withAnimation(.spring(response: 0.46, dampingFraction: 0.62)) {
+                rankScale = 1.0
+                appeared = true
+            }
+        }
     }
 
     private func copyResult() {
@@ -133,6 +174,9 @@ struct GameOverView: View {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
         copied = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
+            copied = false
+        }
     }
 }
 

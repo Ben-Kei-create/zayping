@@ -21,20 +21,37 @@ enum CollectionFilter: Hashable {
 /// 打ち切った雑学を集める図鑑。記録はこのMacの中だけに保存する。
 struct TriviaCollection {
     private static let storageKey = "collection.v1"
+    private static let backupKey = "collection.v1.backup"
     /// 復習までの日数。復習するたびに間隔を広げる。
     static let reviewDays = [1, 3, 7, 14, 30]
 
     private(set) var records: [String: CardRecord]
 
     init(defaults: UserDefaults) {
-        let data = defaults.data(forKey: Self.storageKey)
-        records = data.flatMap { try? JSONDecoder().decode([String: CardRecord].self, from: $0) } ?? [:]
+        records = Self.load(from: defaults)
     }
 
     func save(to defaults: UserDefaults) {
-        if let data = try? JSONEncoder().encode(records) {
-            defaults.set(data, forKey: Self.storageKey)
+        guard let data = try? JSONEncoder().encode(records) else { return }
+        if let previous = defaults.data(forKey: Self.storageKey), previous != data,
+           (try? JSONDecoder().decode([String: CardRecord].self, from: previous)) != nil {
+            defaults.set(previous, forKey: Self.backupKey)
         }
+        defaults.set(data, forKey: Self.storageKey)
+        defaults.set(data, forKey: Self.backupKey)
+    }
+
+    private static func load(from defaults: UserDefaults) -> [String: CardRecord] {
+        if let data = defaults.data(forKey: storageKey),
+           let decoded = try? JSONDecoder().decode([String: CardRecord].self, from: data) {
+            return decoded
+        }
+        if let backup = defaults.data(forKey: backupKey),
+           let decoded = try? JSONDecoder().decode([String: CardRecord].self, from: backup) {
+            defaults.set(backup, forKey: storageKey)
+            return decoded
+        }
+        return [:]
     }
 
     func contains(_ item: TriviaItem) -> Bool { records[item.id] != nil }

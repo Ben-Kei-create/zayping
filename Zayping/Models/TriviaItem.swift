@@ -111,8 +111,8 @@ enum CharacterStatus {
     case incorrect
 }
 
-struct CharacterState: Identifiable {
-    let id = UUID()
+struct CharacterState: Identifiable, Equatable {
+    let id: Int
     let character: Character
     var status: CharacterStatus = .pending
 }

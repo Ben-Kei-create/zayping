@@ -4,9 +4,14 @@ import AppKit
 
 final class GameManager: ObservableObject {
     @Published private(set) var phase: GamePhase = .menu
-    @Published var difficulty: Difficulty = .normal
-    @Published var practiceMode = false
+    @Published var difficulty: Difficulty = .normal {
+        didSet { defaults.set(difficulty.rawValue, forKey: "typing.difficulty") }
+    }
+    @Published var practiceMode = false {
+        didSet { defaults.set(practiceMode, forKey: "typing.practice") }
+    }
     @Published var soundEnabled: Bool { didSet { defaults.set(soundEnabled, forKey: "typing.sound") } }
+    @Published var hapticsEnabled: Bool { didSet { defaults.set(hapticsEnabled, forKey: "typing.haptics") } }
     @Published var keyboardVisible: Bool { didSet { defaults.set(keyboardVisible, forKey: "typing.keyboard") } }
     @Published var detailsVisible: Bool { didSet { defaults.set(detailsVisible, forKey: "typing.details") } }
     @Published private(set) var currentQuestion = 0
@@ -23,6 +28,8 @@ final class GameManager: ObservableObject {
     @Published private(set) var inputText = ""
     @Published private(set) var showStreakEffect = false
     @Published private(set) var comboMessage = ""
+    @Published private(set) var lastKeyCorrect: Bool?
+    @Published private(set) var feedbackSerial = 0
     @Published private(set) var correctKeys = 0
     @Published private(set) var mistakes = 0
     @Published private(set) var missedKeys: [String: Int] = [:]
@@ -37,6 +44,7 @@ final class GameManager: ObservableObject {
     private let defaults: UserDefaults
     private let now: () -> Date
     private let playsSound: Bool
+    private let playsHaptics: Bool
     private var timer: AnyCancellable?
     private var countdownTimer: AnyCancellable?
     private var sessionItems: [TriviaItem] = []
@@ -53,12 +61,20 @@ final class GameManager: ObservableObject {
     private lazy var correctSound = NSSound(named: "Pop")
     private lazy var wrongSound = NSSound(named: "Basso")
 
-    init(defaults: UserDefaults = .standard, now: @escaping () -> Date = Date.init, playsSound: Bool = true) {
+    init(defaults: UserDefaults = .standard, now: @escaping () -> Date = Date.init,
+         playsSound: Bool = true, playsHaptics: Bool = true) {
         self.defaults = defaults
         self.now = now
         self.playsSound = playsSound
+        self.playsHaptics = playsHaptics
         collection = TriviaCollection(defaults: defaults)
-        soundEnabled = defaults.object(forKey: "typing.sound") as? Bool ?? false
+        if let raw = defaults.string(forKey: "typing.difficulty"),
+           let saved = Difficulty(rawValue: raw) {
+            difficulty = saved
+        }
+        practiceMode = defaults.object(forKey: "typing.practice") as? Bool ?? false
+        soundEnabled = defaults.object(forKey: "typing.sound") as? Bool ?? true
+        hapticsEnabled = defaults.object(forKey: "typing.haptics") as? Bool ?? true
         keyboardVisible = defaults.object(forKey: "typing.keyboard") as? Bool ?? true
         detailsVisible = defaults.object(forKey: "typing.details") as? Bool ?? true
     }
@@ -188,6 +204,7 @@ final class GameManager: ObservableObject {
         currentIndex = 0
         completedKana = 0
         inputText = ""
+        lastKeyCorrect = nil
         questionCorrect = 0
         questionAttempts = 0
         questionScore = 0
@@ -254,6 +271,8 @@ final class GameManager: ObservableObject {
             score += points
             questionScore += points
             updateCharacters()
+            lastKeyCorrect = true
+            feedbackSerial += 1
             playFeedback(correct: true)
             if streak % 25 == 0 { triggerStreakEffect() }
             if romaji.isComplete {
@@ -266,6 +285,8 @@ final class GameManager: ObservableObject {
             missedKeys[expectedKey, default: 0] += 1
             streak = 0
             showStreakEffect = false
+            lastKeyCorrect = false
+            feedbackSerial += 1
             characters[currentIndex].status = .incorrect
             playFeedback(correct: false)
             feedbackRevision += 1
@@ -282,12 +303,15 @@ final class GameManager: ObservableObject {
 
     private func updateCharacters() {
         characters = romaji.guide.enumerated().map { index, character in
-            CharacterState(character: character, status: index < currentIndex ? .correct :
+            CharacterState(id: index, character: character, status: index < currentIndex ? .correct :
                 (index == currentIndex ? .current : .pending))
         }
     }
 
     private func playFeedback(correct: Bool) {
+        if hapticsEnabled && playsHaptics {
+            if correct { GameHaptics.correct() } else { GameHaptics.incorrect() }
+        }
         guard soundEnabled && playsSound else { return }
         let sound = correct ? correctSound : wrongSound
         sound?.stop()
@@ -297,6 +321,7 @@ final class GameManager: ObservableObject {
     private func triggerStreakEffect() {
         comboMessage = "\(streak) COMBO!"
         showStreakEffect = true
+        if hapticsEnabled && playsHaptics { GameHaptics.combo() }
         feedbackRevision += 1
         let revision = feedbackRevision
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
@@ -352,6 +377,9 @@ final class GameManager: ObservableObject {
         accumulated = elapsed
         isNewRecord = score > sessionHighScore && completedQuestions == totalQuestions
         if isNewRecord { defaults.set(score, forKey: recordKey(practice: isPracticeSession)) }
+        if completedQuestions == totalQuestions, hapticsEnabled, playsHaptics {
+            GameHaptics.success()
+        }
         var history = savedWeakKeys
         for (key, count) in missedKeys {
             history[key, default: 0] += count

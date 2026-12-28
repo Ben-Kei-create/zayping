@@ -6,32 +6,35 @@ struct StreakIndicator: View {
     let isVisible: Bool
 
     var body: some View {
-        VStack(spacing: 4) {
+        ZStack {
             if streak >= 5 {
                 HStack(spacing: 6) {
                     Image(systemName: "flame.fill")
                         .foregroundColor(flameColor)
-                        .font(.system(size: 20))
+                        .font(.system(size: 18))
+                        .scaleEffect(isVisible ? 1.18 : 1.0)
 
                     Text("\(streak) コンボ")
-                        .font(.system(size: 18, weight: .black, design: .rounded))
+                        .font(.system(size: 16, weight: .black, design: .rounded))
                         .foregroundColor(flameColor)
+                        .contentTransition(.numericText())
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 6)
                 .background(
                     Capsule()
-                        .fill(flameColor.opacity(0.15))
+                        .fill(flameColor.opacity(0.16))
                         .overlay(
                             Capsule()
-                                .stroke(flameColor.opacity(0.5), lineWidth: 1)
+                                .stroke(flameColor.opacity(0.55), lineWidth: 1)
                         )
                 )
+                .opacity(isVisible ? 0.15 : 1)
             }
 
             if isVisible {
                 Text(message)
-                    .font(.system(size: 24, weight: .black, design: .rounded))
+                    .font(.system(size: 26, weight: .black, design: .rounded))
                     .foregroundStyle(
                         LinearGradient(
                             colors: [Color.theme.neonYellow, Color.theme.neonPink],
@@ -39,20 +42,24 @@ struct StreakIndicator: View {
                             endPoint: .trailing
                         )
                     )
-                    .shadow(color: Color.theme.neonYellow.opacity(0.5), radius: 10)
+                    .shadow(color: Color.theme.neonYellow.opacity(0.55), radius: 12)
                     .transition(.asymmetric(
-                        insertion: .scale(scale: 0.5).combined(with: .opacity),
+                        insertion: .scale(scale: 0.45).combined(with: .opacity),
                         removal: .opacity
                     ))
             }
         }
-        .animation(.spring(response: 0.3, dampingFraction: 0.6), value: streak)
-        .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isVisible)
+        .frame(maxWidth: .infinity)
+        .animation(.spring(response: 0.28, dampingFraction: 0.62), value: streak)
+        .animation(.spring(response: 0.28, dampingFraction: 0.62), value: isVisible)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(streak >= 5 ? "\(streak)コンボ" : "")
     }
 
     private var flameColor: Color {
-        if streak >= 20 { return Color.theme.neonPink }
-        if streak >= 10 { return Color.theme.neonYellow }
-        return Color.orange
+        if streak >= 50 { return Color.theme.neonPink }
+        if streak >= 25 { return Color.theme.neonYellow }
+        if streak >= 10 { return Color.orange }
+        return Color.theme.neonBlue
     }
 }
