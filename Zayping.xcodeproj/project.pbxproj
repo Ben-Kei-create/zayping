@@ -26,6 +26,8 @@
 		AA0000000000000000000020 /* RomajiKeyboardInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000020 /* RomajiKeyboardInput.swift */; };
 		AA0000000000000000000021 /* TriviaCollection.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000021 /* TriviaCollection.swift */; };
 		AA0000000000000000000022 /* CollectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000022 /* CollectionView.swift */; };
+		AA0000000000000000000023 /* AppLinks.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000023 /* AppLinks.swift */; };
+		AA0000000000000000000024 /* GameHaptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000024 /* GameHaptics.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -50,6 +52,8 @@
 		AB0000000000000000000020 /* RomajiKeyboardInput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RomajiKeyboardInput.swift; sourceTree = "<group>"; };
 		AB0000000000000000000021 /* TriviaCollection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TriviaCollection.swift; sourceTree = "<group>"; };
 		AB0000000000000000000022 /* CollectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CollectionView.swift; sourceTree = "<group>"; };
+		AB0000000000000000000023 /* AppLinks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLinks.swift; sourceTree = "<group>"; };
+		AB0000000000000000000024 /* GameHaptics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameHaptics.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -83,6 +87,7 @@
 				AD0005000000000000000005 /* Components */,
 				AD0006000000000000000006 /* Data */,
 				AD0007000000000000000007 /* Extensions */,
+				AD0008000000000000000008 /* Support */,
 			);
 			path = Zayping;
 			sourceTree = "<group>";
@@ -136,6 +141,15 @@
 				AB0010000000000000000010 /* Color+Theme.swift */,
 			);
 			path = Extensions;
+			sourceTree = "<group>";
+		};
+		AD0008000000000000000008 /* Support */ = {
+			isa = PBXGroup;
+			children = (
+				AB0000000000000000000023 /* AppLinks.swift */,
+				AB0000000000000000000024 /* GameHaptics.swift */,
+			);
+			path = Support;
 			sourceTree = "<group>";
 		};
 		AD0009000000000000000009 /* Products */ = {
@@ -233,6 +247,8 @@
 				AA0000000000000000000020 /* RomajiKeyboardInput.swift in Sources */,
 				AA0000000000000000000019 /* RomajiMatcher.swift in Sources */,
 				AA0000000000000000000021 /* TriviaCollection.swift in Sources */,
+				AA0000000000000000000023 /* AppLinks.swift in Sources */,
+				AA0000000000000000000024 /* GameHaptics.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -363,19 +379,21 @@
 				CODE_SIGN_ENTITLEMENTS = Zayping/Zayping.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_ASSET_PATHS = "";
 				DEVELOPMENT_TEAM = 7R927F3U4V;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Zayping;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.word-games";
+				INFOPLIST_KEY_LSMinimumSystemVersion = "14.0";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "© 2026 Fumiaki Mogi. All rights reserved.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.zayping.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -391,19 +409,21 @@
 				CODE_SIGN_ENTITLEMENTS = Zayping/Zayping.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_ASSET_PATHS = "";
 				DEVELOPMENT_TEAM = 7R927F3U4V;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Zayping;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.word-games";
+				INFOPLIST_KEY_LSMinimumSystemVersion = "14.0";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "© 2026 Fumiaki Mogi. All rights reserved.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.zayping.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;

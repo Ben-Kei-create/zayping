@@ -34,8 +34,7 @@ struct CollectionView: View {
 
             if game.filteredCards.isEmpty {
                 Spacer()
-                Text(game.collectionFilter == .due ? "今、復習するカードはありません。" : "お気に入りはまだありません。カードの星を押すと入ります。")
-                    .foregroundColor(Color.theme.textSecondary)
+                emptyState
                 Spacer()
             } else {
                 ScrollView {
@@ -57,6 +56,45 @@ struct CollectionView: View {
         }
     }
 
+    private var emptyState: some View {
+        VStack(spacing: 12) {
+            Image(systemName: emptyIcon)
+                .font(.system(size: 36))
+                .foregroundColor(Color.theme.neonBlue)
+            Text(emptyMessage)
+                .foregroundColor(Color.theme.textSecondary)
+                .multilineTextAlignment(.center)
+            if game.collectionFilter == .due || game.collectionFilter == .favorites {
+                Button("図鑑をすべて見る") { game.collectionFilter = .all }
+                    .buttonStyle(.borderedProminent)
+            }
+            Button("ホームで雑学を集める") { game.returnToMenu() }
+                .buttonStyle(.bordered)
+        }
+        .frame(maxWidth: 420)
+    }
+
+    private var emptyIcon: String {
+        switch game.collectionFilter {
+        case .due: return "clock"
+        case .favorites: return "star"
+        default: return "books.vertical"
+        }
+    }
+
+    private var emptyMessage: String {
+        switch game.collectionFilter {
+        case .due:
+            return "今、復習するカードはありません。集めたカードは1日後から、間隔をあけてまた出ます。"
+        case .favorites:
+            return "お気に入りはまだありません。カードを開いて星を押すと入ります。"
+        case .category(let category):
+            return "\(category.rawValue)のカードはまだありません。"
+        case .all:
+            return "まだカードがありません。ホームから10問打つと、図鑑に入ります。"
+        }
+    }
+
     private func filterButton(_ title: String, _ filter: CollectionFilter) -> some View {
         let isSelected = game.collectionFilter == filter
         return Button { game.collectionFilter = filter } label: {
@@ -65,6 +103,9 @@ struct CollectionView: View {
                 .padding(.horizontal, 12).padding(.vertical, 7)
                 .background(isSelected ? Color.theme.neonPurple.opacity(0.5) : Color.theme.cardBackground)
                 .clipShape(Capsule())
+                .overlay(
+                    Capsule().stroke(isSelected ? Color.theme.neonPurple : Color.clear, lineWidth: 1)
+                )
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -90,9 +131,14 @@ struct CollectionView: View {
                         .multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Spacer(minLength: 0)
+                    if game.collection.isDue(item, at: Date()) {
+                        Text("復習どき")
+                            .font(.caption2.bold())
+                            .foregroundColor(Color.theme.neonYellow)
+                    }
                 }
                 .padding(14)
-                .frame(height: 120)
+                .frame(height: 128)
                 .background(Color.theme.cardBackground)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
                 .overlay(RoundedRectangle(cornerRadius: 12)
@@ -106,9 +152,11 @@ struct CollectionView: View {
             }
             .foregroundColor(Color.theme.textSecondary)
             .frame(maxWidth: .infinity)
-            .frame(height: 120)
+            .frame(height: 128)
+            .background(Color.theme.cardBackground.opacity(0.45))
             .overlay(RoundedRectangle(cornerRadius: 12)
                 .stroke(Color.theme.textSecondary.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [5])))
+            .clipShape(RoundedRectangle(cornerRadius: 12))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("未収集。\(item.category.rawValue)、\(item.difficulty.rawValue)")
         }
@@ -133,6 +181,10 @@ struct CardDetailView: View {
                 }
                 .font(.caption)
                 .help("ブラウザで開きます")
+            } else {
+                Text("参考：\(item.source.name)")
+                    .font(.caption)
+                    .foregroundColor(Color.theme.textSecondary)
             }
             CardReactions(item: item)
             if let record = game.collection.records[item.id] {
@@ -143,6 +195,7 @@ struct CardDetailView: View {
                 Spacer()
                 Button("閉じる") { dismiss() }
                     .keyboardShortcut(.cancelAction)
+                    .buttonStyle(.borderedProminent)
             }
         }
         .foregroundColor(Color.theme.textPrimary)
@@ -166,6 +219,7 @@ struct CardReactions: View {
                 Button { game.rate(item, level) } label: {
                     Image(systemName: level <= (record?.rating ?? 0) ? "lightbulb.fill" : "lightbulb")
                         .foregroundColor(Color.theme.neonYellow)
+                        .scaleEffect(level <= (record?.rating ?? 0) ? 1.08 : 1.0)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("へぇ \(level)")
@@ -173,11 +227,14 @@ struct CardReactions: View {
             Button { game.toggleFavorite(item) } label: {
                 Image(systemName: record?.isFavorite == true ? "star.fill" : "star")
                     .foregroundColor(Color.theme.neonYellow)
+                    .scaleEffect(record?.isFavorite == true ? 1.12 : 1.0)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(record?.isFavorite == true ? "お気に入りから外す" : "お気に入りに入れる")
             .padding(.leading, 14)
         }
         .font(.title3)
+        .animation(.spring(response: 0.25, dampingFraction: 0.7), value: record?.rating)
+        .animation(.spring(response: 0.25, dampingFraction: 0.7), value: record?.isFavorite)
     }
 }

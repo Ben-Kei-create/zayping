@@ -2,6 +2,7 @@ import SwiftUI
 
 struct GamePlayView: View {
     @EnvironmentObject var game: GameManager
+    @State private var inputFlash: Color = Color.theme.neonBlue
 
     var body: some View {
         VStack(spacing: 0) {
@@ -26,14 +27,17 @@ struct GamePlayView: View {
             Spacer().frame(height: 12)
 
             categoryBadge
+                .id(game.currentQuestion)
+                .transition(.opacity.combined(with: .move(edge: .top)))
 
             if let trivia = game.currentTrivia {
                 RubyText(segments: trivia.segments, completedKana: game.completedKana)
                     .padding(.horizontal, 30)
                     .padding(.top, 12)
+                    .id(trivia.id)
+                    .transition(.opacity.combined(with: .scale(scale: 0.98)))
 
                 if game.detailsVisible {
-                    // 2行分の高さを常に確保し、問題が変わっても下の入力位置を動かさない
                     Label(trivia.explanation, systemImage: "lightbulb.fill")
                         .font(.system(size: 13))
                         .foregroundColor(Color.theme.textSecondary)
@@ -52,25 +56,28 @@ struct GamePlayView: View {
                     characterGrid.frame(maxWidth: .infinity)
                 }
                 .onChange(of: game.currentIndex) { _, index in
-                    proxy.scrollTo(index, anchor: .center)
+                    withAnimation(.easeOut(duration: 0.18)) {
+                        proxy.scrollTo(index, anchor: .center)
+                    }
                 }
             }
-            .frame(minHeight: 80, maxHeight: 165)
+            .frame(minHeight: 88, maxHeight: 168)
             .padding(.horizontal, 30)
 
-            Spacer().frame(height: 8)
+            nextKeyBanner
+                .padding(.top, 8)
 
             StreakIndicator(
                 streak: game.streak,
                 message: game.comboMessage,
                 isVisible: game.showStreakEffect
             )
-            .frame(height: 28)
-
-            Spacer().frame(height: 10)
+            .frame(height: 44)
+            .padding(.top, 4)
 
             inputField
                 .padding(.horizontal, 100)
+                .padding(.top, 8)
 
             if game.keyboardVisible {
                 keyboardGuide.padding(.top, 14)
@@ -82,6 +89,10 @@ struct GamePlayView: View {
                 .padding(.bottom, 20)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .animation(.easeInOut(duration: 0.22), value: game.currentQuestion)
+        .onChange(of: game.feedbackSerial) { _, _ in
+            flashInput()
+        }
     }
 
     private var topBar: some View {
@@ -101,6 +112,10 @@ struct GamePlayView: View {
                 Image(systemName: game.soundEnabled ? "speaker.wave.2.fill" : "speaker.slash.fill")
             }
             .help("効果音の切替").accessibilityLabel("効果音の切替")
+            Button { game.hapticsEnabled.toggle() } label: {
+                Image(systemName: game.hapticsEnabled ? "hand.tap.fill" : "hand.tap")
+            }
+            .help("触覚フィードバックの切替").accessibilityLabel("触覚フィードバックの切替")
             Button { game.pause() } label: {
                 Label("一時停止", systemImage: "pause.fill")
             }
@@ -112,6 +127,7 @@ struct GamePlayView: View {
                 Text("\(game.score)")
                     .font(.system(size: 20, weight: .bold, design: .monospaced))
                     .foregroundColor(Color.theme.neonYellow)
+                    .contentTransition(.numericText())
             }
         }
     }
@@ -128,6 +144,10 @@ struct GamePlayView: View {
                         Text("NEW")
                             .font(.system(size: 11, weight: .black))
                             .foregroundColor(Color.theme.neonYellow)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.theme.neonYellow.opacity(0.16))
+                            .clipShape(Capsule())
                             .accessibilityLabel("図鑑に未収集")
                     }
                 }
@@ -146,13 +166,33 @@ struct GamePlayView: View {
     }
 
     private var characterGrid: some View {
-        FlowLayout(spacing: 4) {
-            ForEach(Array(game.characters.enumerated()), id: \.offset) { index, charState in
+        FlowLayout(spacing: 5) {
+            ForEach(game.characters) { charState in
                 CharacterCell(state: charState)
-                    .id(index)
+                    .id("\(game.currentQuestion)-\(charState.id)")
             }
         }
-        .frame(maxWidth: 700)
+        .frame(maxWidth: 720)
+    }
+
+    private var nextKeyBanner: some View {
+        HStack(spacing: 8) {
+            Text("次のキー")
+                .font(.caption.weight(.semibold))
+                .foregroundColor(Color.theme.textSecondary)
+            Text(game.expectedKey.isEmpty ? "—" : game.expectedKey.uppercased())
+                .font(.system(size: 22, weight: .black, design: .monospaced))
+                .foregroundColor(.white)
+                .frame(minWidth: 36, minHeight: 32)
+                .padding(.horizontal, 8)
+                .background(Color.theme.currentHighlight.opacity(0.35))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8)
+                        .stroke(Color.theme.currentHighlight, lineWidth: 1.5)
+                )
+        }
+        .accessibilityLabel("次のキー \(game.expectedKey)")
     }
 
     private var inputField: some View {
@@ -166,11 +206,13 @@ struct GamePlayView: View {
                 .fill(Color.theme.cardBackground)
                 .overlay(
                     RoundedRectangle(cornerRadius: 12)
-                        .stroke(Color.theme.neonBlue.opacity(0.3), lineWidth: 1)
+                        .stroke(inputFlash.opacity(0.85), lineWidth: 1.6)
                 )
+                .shadow(color: inputFlash.opacity(0.28), radius: 8)
         )
         .overlay(RomajiKeyboardInput(isEnabled: game.phase == .playing,
             onKey: game.processKey, onPause: game.togglePause))
+        .animation(.easeOut(duration: 0.16), value: game.feedbackSerial)
     }
 
     private var keyboardGuide: some View {
@@ -178,12 +220,20 @@ struct GamePlayView: View {
             ForEach(["qwertyuiop-", "asdfghjkl'", "zxcvbnm"], id: \.self) { row in
                 HStack(spacing: 4) {
                     ForEach(Array(row), id: \.self) { key in
+                        let isNext = game.expectedKey == String(key)
                         Text(String(key).uppercased())
                             .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                            .frame(width: 28, height: 25)
-                            .background(game.expectedKey == String(key) ? Color.theme.neonBlue : Color.theme.cardBackground)
-                            .foregroundColor(game.expectedKey == String(key) ? .white : Color.theme.textSecondary)
-                            .clipShape(RoundedRectangle(cornerRadius: 4))
+                            .frame(width: 28, height: 26)
+                            .background(isNext ? Color.theme.neonBlue : Color.theme.cardBackground)
+                            .foregroundColor(isNext ? .white : Color.theme.textSecondary)
+                            .clipShape(RoundedRectangle(cornerRadius: 5))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 5)
+                                    .stroke(isNext ? Color.white.opacity(0.55) : Color.clear, lineWidth: 1)
+                            )
+                            .scaleEffect(isNext ? 1.12 : 1.0)
+                            .shadow(color: isNext ? Color.theme.neonBlue.opacity(0.55) : .clear, radius: 6)
+                            .animation(.spring(response: 0.22, dampingFraction: 0.7), value: game.expectedKey)
                     }
                 }
             }
@@ -202,6 +252,12 @@ struct GamePlayView: View {
         }
     }
 
+    private func flashInput() {
+        inputFlash = (game.lastKeyCorrect ?? true) ? Color.theme.correct : Color.theme.incorrect
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+            inputFlash = Color.theme.neonBlue
+        }
+    }
 }
 
 /// ふりがな付きの問題文。打ち終えた部分は色が変わる。
@@ -220,6 +276,7 @@ struct RubyText: View {
                 }
                 .fixedSize()
                 .foregroundColor(isDone(index) ? Color.theme.correct : Color.theme.textPrimary)
+                .animation(.easeOut(duration: 0.12), value: completedKana)
             }
         }
         .accessibilityElement(children: .ignore)
@@ -249,6 +306,7 @@ struct StatItem: View {
                 Text(value)
                     .font(.system(size: 14, weight: .bold, design: .monospaced))
                     .foregroundColor(Color.theme.textPrimary)
+                    .contentTransition(.numericText())
             }
         }
     }

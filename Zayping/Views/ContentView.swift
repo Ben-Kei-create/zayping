@@ -11,13 +11,16 @@ struct ContentView: View {
             case .menu:
                 HomeView()
                     .transition(.asymmetric(
-                        insertion: .opacity.combined(with: .scale(scale: 0.95)),
-                        removal: .opacity
+                        insertion: .opacity.combined(with: .scale(scale: 0.96)).combined(with: .offset(y: 8)),
+                        removal: .opacity.combined(with: .scale(scale: 1.02))
                     ))
 
             case .collection:
                 CollectionView()
-                    .transition(.opacity)
+                    .transition(.asymmetric(
+                        insertion: .opacity.combined(with: .move(edge: .trailing)),
+                        removal: .opacity.combined(with: .move(edge: .leading))
+                    ))
 
             case .countdown(let count):
                 CountdownOverlay(count: count)
@@ -25,18 +28,19 @@ struct ContentView: View {
 
             case .playing, .paused:
                 GamePlayView()
-                    .transition(.opacity)
+                    .transition(.opacity.combined(with: .scale(scale: 0.985)))
 
             case .gameOver:
                 GameOverView()
                     .transition(.asymmetric(
-                        insertion: .scale(scale: 0.8).combined(with: .opacity),
+                        insertion: .scale(scale: 0.86).combined(with: .opacity),
                         removal: .opacity
                     ))
             }
         }
+        .preferredColorScheme(.dark)
         .accessibilityHidden(game.phase == .paused)
-        .animation(.easeInOut(duration: 0.2), value: game.phase)
+        .animation(.spring(response: 0.38, dampingFraction: 0.86), value: game.phase)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
             game.pause()
         }
@@ -48,24 +52,39 @@ struct ContentView: View {
             if game.phase == .paused { pauseOverlay }
         }
     }
+
     private var pauseOverlay: some View {
         ZStack {
-            Color.theme.background.opacity(0.97)
-            VStack(spacing: 24) {
+            Color.theme.background.opacity(0.94)
+            VStack(spacing: 22) {
                 Image(systemName: "pause.circle.fill")
-                    .font(.system(size: 48)).foregroundColor(Color.theme.neonBlue)
+                    .font(.system(size: 52))
+                    .foregroundColor(Color.theme.neonBlue)
+                    .shadow(color: Color.theme.neonBlue.opacity(0.45), radius: 16)
                 Text("一時停止").font(.largeTitle.bold())
                 Text("計測は停止中です。再開すると続きから入力できます。")
                     .foregroundColor(Color.theme.textSecondary)
                 Button("続ける（Esc）") { game.resume() }
                     .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
                     .keyboardShortcut(.escape, modifiers: [])
-                Button("同じ10問でやり直す") { game.retrySameQuestions() }
-                    .keyboardShortcut("r", modifiers: .command)
-                Button("メニューに戻る") { game.returnToMenu() }
+                HStack(spacing: 12) {
+                    Button("同じ10問でやり直す") { game.retrySameQuestions() }
+                        .keyboardShortcut("r", modifiers: .command)
+                    Button("メニューに戻る") { game.returnToMenu() }
+                }
+                .buttonStyle(.bordered)
             }
+            .padding(36)
+            .background(Color.theme.cardBackground.opacity(0.96))
+            .clipShape(RoundedRectangle(cornerRadius: 22))
+            .overlay(
+                RoundedRectangle(cornerRadius: 22)
+                    .stroke(Color.theme.neonBlue.opacity(0.28), lineWidth: 1)
+            )
             .foregroundColor(Color.theme.textPrimary)
         }
+        .transition(.opacity)
     }
 }
 
@@ -75,33 +94,34 @@ struct CountdownOverlay: View {
     @State private var opacity: Double = 0.0
 
     var body: some View {
-        Text("\(count)")
-            .font(.system(size: 120, weight: .black, design: .rounded))
-            .foregroundStyle(
-                LinearGradient(
-                    colors: [Color.theme.neonBlue, Color.theme.neonPurple],
-                    startPoint: .top,
-                    endPoint: .bottom
+        VStack(spacing: 10) {
+            Text("\(count)")
+                .font(.system(size: 128, weight: .black, design: .rounded))
+                .foregroundStyle(
+                    LinearGradient(
+                        colors: [Color.theme.neonBlue, Color.theme.neonYellow],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
                 )
-            )
-            .shadow(color: Color.theme.neonBlue.opacity(0.5), radius: 20)
-            .scaleEffect(scale)
-            .opacity(opacity)
-            .onAppear {
-                scale = 2.0
-                opacity = 0
-                withAnimation(.spring(response: 0.4, dampingFraction: 0.6)) {
-                    scale = 1.0
-                    opacity = 1.0
-                }
-            }
-            .onChange(of: count) { _, _ in
-                scale = 2.0
-                opacity = 0
-                withAnimation(.spring(response: 0.4, dampingFraction: 0.6)) {
-                    scale = 1.0
-                    opacity = 1.0
-                }
-            }
+                .shadow(color: Color.theme.neonBlue.opacity(0.55), radius: 22)
+            Text("ローマ字で打って、雑学を集めよう")
+                .font(.headline)
+                .foregroundColor(Color.theme.textSecondary)
+        }
+        .scaleEffect(scale)
+        .opacity(opacity)
+        .onAppear { animateIn() }
+        .onChange(of: count) { _, _ in animateIn() }
+        .accessibilityLabel("開始まで \(count)")
+    }
+
+    private func animateIn() {
+        scale = 1.8
+        opacity = 0
+        withAnimation(.spring(response: 0.38, dampingFraction: 0.58)) {
+            scale = 1.0
+            opacity = 1.0
+        }
     }
 }

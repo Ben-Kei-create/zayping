@@ -70,7 +70,7 @@ let preferences = UserDefaults(suiteName: suite)!
 defer { preferences.removePersistentDomain(forName: suite) }
 var testNow = Date(timeIntervalSince1970: 1_000)
 func makeGame() -> GameManager {
-    GameManager(defaults: preferences, now: { testNow }, playsSound: false)
+    GameManager(defaults: preferences, now: { testNow }, playsSound: false, playsHaptics: false)
 }
 
 for difficulty in Difficulty.allCases {
@@ -152,6 +152,7 @@ expect(paused.correctKeys == 1 && abs(paused.elapsed - 3) < 0.001, "Pause time l
 paused.returnToMenu()
 
 let timeout = makeGame()
+timeout.practiceMode = false
 timeout.startGame(difficulty: .hard)
 timeout.beginTyping()
 testNow += 121
@@ -171,11 +172,14 @@ testNow += 1_000
 practice.updateClock()
 expect(practice.phase == .playing && !practice.timedOut, "Unlimited practice timed out")
 practice.soundEnabled = true
+practice.hapticsEnabled = false
 practice.keyboardVisible = false
+practice.difficulty = .easy
 expect(practice.detailsVisible, "Details should be on by default")
 practice.detailsVisible = false
 let reloaded = makeGame()
-expect(reloaded.soundEnabled && !reloaded.keyboardVisible && !reloaded.detailsVisible, "Settings not persisted")
+expect(reloaded.soundEnabled && !reloaded.hapticsEnabled && !reloaded.keyboardVisible && !reloaded.detailsVisible, "Settings not persisted")
+expect(reloaded.practiceMode && reloaded.difficulty == .easy, "Practice and difficulty settings not persisted")
 practice.returnToMenu()
 
 preferences.set(["f": 5, "x": 3], forKey: "typing.weakKeys.v1")
@@ -195,7 +199,7 @@ let zukanSuite = suite + ".collection"
 let zukanStore = UserDefaults(suiteName: zukanSuite)!
 defer { zukanStore.removePersistentDomain(forName: zukanSuite) }
 let day: TimeInterval = 24 * 60 * 60
-func zukanGame() -> GameManager { GameManager(defaults: zukanStore, now: { testNow }, playsSound: false) }
+func zukanGame() -> GameManager { GameManager(defaults: zukanStore, now: { testNow }, playsSound: false, playsHaptics: false) }
 func finishSession(_ game: GameManager) {
     game.beginTyping()
     while game.phase == .playing { game.processKey(game.expectedKey.first!) }
@@ -248,7 +252,7 @@ for _ in 0..<8 { reopened.startGame(difficulty: .normal); finishSession(reopened
 expect(reopened.collection.count() == TriviaBank.items.count, "Collection cannot be completed")
 
 zukanStore.removePersistentDomain(forName: zukanSuite)
-let abandoned = GameManager(defaults: zukanStore, now: { testNow }, playsSound: false)
+let abandoned = GameManager(defaults: zukanStore, now: { testNow }, playsSound: false, playsHaptics: false)
 abandoned.startGame(difficulty: .easy)
 abandoned.beginTyping()
 abandoned.processKey(abandoned.expectedKey.first!)
@@ -282,4 +286,20 @@ let escape = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: []
     windowNumber: 0, context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53)!
 view.keyDown(with: escape)
 expect(didPause, "Escape did not pause")
+// Corrupt collection data should fall back to the last good backup.
+let backupSuite = suite + ".backup"
+let backupStore = UserDefaults(suiteName: backupSuite)!
+defer { backupStore.removePersistentDomain(forName: backupSuite) }
+let keeper = GameManager(defaults: backupStore, now: { testNow }, playsSound: false, playsHaptics: false)
+keeper.startGame(difficulty: .easy)
+keeper.beginTyping()
+while keeper.phase == .playing { keeper.processKey(keeper.expectedKey.first!) }
+expect(keeper.collection.count() == 10, "Backup fixture did not collect cards")
+let snapshot = backupStore.data(forKey: "collection.v1")
+expect(snapshot != nil, "Collection snapshot missing")
+keeper.rate(TriviaBank.items.first { keeper.collection.contains($0) }!, 2)
+backupStore.set(Data("not-json".utf8), forKey: "collection.v1")
+let recovered = GameManager(defaults: backupStore, now: { testNow }, playsSound: false, playsHaptics: false)
+expect(recovered.collection.count() == 10, "Corrupt collection did not restore from backup")
+
 print("PASS: all \(TriviaBank.items.count) exercises, spelling variants, mistake recovery, native raw keys, ten-question flow, pause, timeout, practice, retries, metrics and persistence")
